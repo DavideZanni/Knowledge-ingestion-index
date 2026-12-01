@@ -18,7 +18,7 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), clone in
 `C:\copie\Knowledge-ingestion-index`; dalle descrizioni `models.py` (i nomi di molti campi sono
-indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`, `source.py`, `store.py`; `knowledge/` ripartita dalla versione del 17-11 di `knowledge-index` (la più vicina a quella del PC).
+indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`, `source.py`, `store.py`, `verify/cross_read.py`, `verify/evidence.py`; `knowledge/` ripartita dalla versione del 17-11 di `knowledge-index` (la più vicina a quella del PC).
 
 1. **Aggiungere la copia a VS Code** (una volta sola). Nel terminale:
 
@@ -136,7 +136,7 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 | 4 | `document_markdown.py`, `documents.py` | 930 |
 | 5 | `extractors/`: `adapters.py`, `manual.py`, `tm.py`, `sp.py`, `dr.py` | 1.510 |
 | 6 | `extractors/`: `rdr.py`, `repair.py`, `repair_completeness.py`, `repair_reader.py`, `repair_verify.py` | 1.790 |
-| 7 | `verify/`: `cross_read.py`, `evidence.py` | 820 |
+| ✅ | `verify/`: `cross_read.py`, `evidence.py` (fatti il 2-12) | 820 |
 | 8 | `pipeline.py`, `report.py`, `batch.py`, `cli.py` | 1.560 |
 | 9 | `publish/` (6 file) e `report_page.py` | 2.710 |
 | 10 | `knowledge/report.py`, `knowledge/run.py` | 290 |
