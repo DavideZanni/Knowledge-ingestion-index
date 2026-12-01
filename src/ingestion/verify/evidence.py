@@ -34,16 +34,19 @@ ROW_SEPARATOR = " | "  # tra i valori di una riga di tabella
 _EDGE_PUNCT = ".,;:()[]{}\"'!?"  # tolti dai bordi delle parole candidate
 _DIGIT_RE = re.compile(r"[0-9]")
 _PURE_INT_RE = re.compile(r"[0-9]{4,}")
-_DASH_CANON_RE = re.compile(r"[‐‑‒–—―]")
+_DASH_CANON_RE = re.compile(r"[‐–—−]")  # da confermare
 _UNIT_SPLIT_RE = re.compile(r"(?<=[0-9])(?=[^\W\d_]|[%°µ])")
 _NUMERIC_WORD_RE = re.compile(r"[0-9.,/-]+")
 
-Unit = tuple[str, int]  # (tipo dell'unità, indice): riga di tabella, riga di testo, cornice...
+# Unità: riga di tabella ("table", tabella, riga); riga di testo, cornice o barrato (tipo, indice).
+RowUnit = tuple[str, int, int]
+LineUnit = tuple[str, int]
+Unit = RowUnit | LineUnit
 
 
 class FindingKind(StrEnum):
-    token_missing = "token_missing"  # token assente dalla prova
-    wrong_field = "wrong_field"  # dato associato al campo sbagliato
+    token_not_in_proof = "token_not_in_proof"  # token assente dalla prova
+    field_misplaced = "field_misplaced"  # dato associato al campo sbagliato
     row_missing = "row_missing"  # riga assente
     layer_disagreement = "layer_disagreement"  # i due livelli di testo non coincidono
     proof_unavailable = "proof_unavailable"  # prova non disponibile
@@ -87,12 +90,12 @@ class ProofToken:
     key: str  # chiave canonica
     bbox: BBox | None
     cell: CellRef | None
-    row_unit: Unit | None = None
-    line_unit: Unit | None = None
+    row_unit: RowUnit | None = None
+    line_unit: LineUnit | None = None
     pdfium: bool = False
 
     def in_units(self, wanted: frozenset[Unit]) -> bool:
-        return self.row_unit in wanted or self.line_unit in wanted
+        return any(unit in wanted for unit in (self.row_unit, self.line_unit))
 
 
 @dataclass
@@ -121,9 +124,9 @@ def extract_candidates(text: str, *, claim: bool = False) -> list[str]:
     """Parole candidate: i token riconosciuti; altrimenti parole con cifre (per il testo
     normale anche con lettere o separatori, oppure almeno quattro cifre di fila)."""
     found: list[str] = []
-    for word in text.split():
+    for word in re.split(r"\s+", text):
         word = word.strip(_EDGE_PUNCT)
-        if not word:
+        if word == "":
             continue
         tokens = extract_tokens(word)
         if tokens:
@@ -131,12 +134,13 @@ def extract_candidates(text: str, *, claim: bool = False) -> list[str]:
             continue
         if not _DIGIT_RE.search(word):
             continue
-        if claim:
-            found.append(word)
-            continue
-        has_other = any(char.isalpha() or char in "-/." for char in word)
-        if has_other or _PURE_INT_RE.search(word):
-            found.append(word)
+        if (
+            claim
+            or any(char.isalpha() for char in word)
+            or any(char in "-./" for char in word)
+            or _PURE_INT_RE.fullmatch(word)
+        ):
+            found.extend([word])
     return found
 
 
@@ -148,11 +152,15 @@ def _center_inside(inner: BBox | None, outer: BBox | None) -> bool:
     return outer.x0 <= x <= outer.x1 and outer.top <= y <= outer.bottom
 
 
-def _cell_line_unit(proof: PageText, c: TableCell) -> Unit | None:
-    for index, line in enumerate(proof.lines):
-        if _center_inside(c.bbox, line.bbox):
-            return ("line", index)
-    return None
+def _cell_line_unit(proof: PageText, c: TableCell) -> LineUnit | None:
+    return next(
+        (
+            ("line", index)
+            for index, line in enumerate(proof.lines)
+            if _center_inside(c.bbox, line.bbox)
+        ),
+        None,
+    )
 
 
 def _vertical_gap(a: BBox | None, b: BBox | None) -> float | None:
@@ -163,8 +171,8 @@ def _vertical_gap(a: BBox | None, b: BBox | None) -> float | None:
     return abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)
 
 
-def _row_unit(c: TableCell) -> Unit:
-    return (f"table{c.table_index}", c.row)
+def _row_unit(c: TableCell) -> RowUnit:
+    return ("table", c.table_index, c.row)
 
 
 def _collect_proof_tokens(proof: PageText) -> list[ProofToken]:
@@ -482,7 +490,7 @@ def verify_evidence(
         )
 
     def absent(item: _Item) -> FindingKind:
-        return FindingKind.text_missing if item.mode == "text" else FindingKind.token_missing
+        return FindingKind.text_missing if item.mode == "text" else FindingKind.token_not_in_proof
 
     found_evidence: list[Evidence] = []
     findings: list[Finding] = []
@@ -498,7 +506,7 @@ def verify_evidence(
         wanted = _label_units(proof, item.claim.label)
         if not wanted:
             occ = find(item, None, consume=False)
-            kind = FindingKind.wrong_field if occ is not None else absent(item)
+            kind = FindingKind.field_misplaced if occ is not None else absent(item)
             found_evidence.append(evidence(item, EvidenceStatus.unverified, occ))
             findings.append(finding(kind, item, occ))
             continue
@@ -507,7 +515,7 @@ def verify_evidence(
             found_evidence.append(evidence(item, EvidenceStatus.verified, occ))
             continue
         elsewhere = find(item, None, consume=False)
-        kind = FindingKind.wrong_field if elsewhere is not None else absent(item)
+        kind = FindingKind.field_misplaced if elsewhere is not None else absent(item)
         found_evidence.append(evidence(item, EvidenceStatus.unverified, elsewhere))
         findings.append(finding(kind, item, elsewhere))
     for item in others:
@@ -566,7 +574,7 @@ def verify_evidence(
             if i in match:
                 continue
             # Dati finiti in altre righe del modello, oppure riga mancante.
-            kind = FindingKind.wrong_field if row.counter <= leftover else FindingKind.row_missing
+            kind = FindingKind.field_misplaced if row.counter <= leftover else FindingKind.row_missing
             findings.append(
                 Finding(kind=kind, page_number=page_number, value=value, location=where)
             )

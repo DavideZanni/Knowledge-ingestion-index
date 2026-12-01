@@ -288,7 +288,7 @@ REASONS: dict[ReasonCode, ReasonInfo] = {
     _R.unexpected_error: ReasonInfo(
         level=_F,
         status=_BUG,
-        message="Errore imprevisto.",
+        message="Errore imprevisto durante l'elaborazione.",  # fine da confermare
         action="Segnalare il problema.",
     ),
     _R.store_conflict: ReasonInfo(
@@ -558,7 +558,7 @@ class PageResult(Contract):
     page_number: int = Field(ge=1)
     outcome: PageOutcome
     reasons: list[ReasonCode] = Field(default_factory=list)
-    text: PageText | None = None
+    text: PageText | None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -642,13 +642,13 @@ class DrRecommendation(Contract):
     @model_validator(mode="after")
     def _decision_source_consistent(self) -> Self:
         if (self.decision is None) != (self.decision_source == "none"):
-            raise ValueError("decision is None exactly when decision_source is none")
+            raise ValueError("decision is None exactly when decision_source is 'none'")
         return self
 
 
 class DrAttachment(Contract):
-    quote: str
-    page: int = Field(ge=1)
+    cited: str
+    cited_page: int = Field(ge=1)
 
 
 class DrDoc(Contract):
@@ -708,15 +708,15 @@ class SpRow(Contract):
 def _check_row_counters(owner: Any, statuses: list[RowStatus]) -> None:
     """I contatori di `owner` devono tornare con gli stati delle righe."""
     counted = {
-        "ok_count": sum(status == RowStatus.ok for status in statuses),
-        "review_count": sum(status == RowStatus.needs_review for status in statuses),
-        "cancelled_count": sum(status == RowStatus.annullata for status in statuses),
+        "rows_ok": sum(status == RowStatus.ok for status in statuses),
+        "rows_review": sum(status == RowStatus.needs_review for status in statuses),
+        "rows_cancelled": sum(status == RowStatus.annullata for status in statuses),
     }
     for name, value in counted.items():
         if getattr(owner, name) != value:
-            raise ValueError(f"{type(owner).__name__}: {name} non torna con le righe")
-    if owner.total_count != sum(counted.values()):
-        raise ValueError(f"{type(owner).__name__}: total_count non è la somma dei conteggi")
+            raise ValueError(name + " does not match the rows")
+    if owner.rows_total != sum(counted.values()):
+        raise ValueError("rows_total must equal rows_ok + rows_review + rows_cancelled")
 
 
 class SpExtraction(Contract):
@@ -726,10 +726,10 @@ class SpExtraction(Contract):
     edition_content: str | None
     pages: list[PageResult]
     rows: list[SpRow]
-    total_count: int = Field(ge=0)
-    ok_count: int = Field(ge=0)
-    review_count: int = Field(ge=0)
-    cancelled_count: int = Field(ge=0)
+    rows_total: int = Field(ge=0)
+    rows_ok: int = Field(ge=0)
+    rows_review: int = Field(ge=0)
+    rows_cancelled: int = Field(ge=0)
     extractor_version: str
     model: str | None
     prompt_version: str | None
@@ -754,10 +754,10 @@ class TmExtraction(Contract):
     date: str | None
     pages: list[PageResult]
     plates: list[TmPlate]
-    total_count: int = Field(ge=0)
-    ok_count: int = Field(ge=0)
-    review_count: int = Field(ge=0)
-    cancelled_count: int = Field(ge=0)
+    rows_total: int = Field(ge=0)
+    rows_ok: int = Field(ge=0)
+    rows_review: int = Field(ge=0)
+    rows_cancelled: int = Field(ge=0)
     extractor_version: str
     model: str | None
     prompt_version: str | None

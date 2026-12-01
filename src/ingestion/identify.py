@@ -42,16 +42,13 @@ MALFORMED_VERSION_RE = re.compile(r"(?i)ch.*|rev\d+|\d{8}|ed_?\d+")
 PROCEDURE_LABELS = frozenset(
     {("VALORE_SUL_PC", "VALORE_SUL_PC"), ("VALORE_SUL_PC_2", "VALORE_SUL_PC_2")}
 )
-_EXTENSIONS = frozenset({".pdf", ".doc", ".docx"})  # da confermare col confronto
-_WORD_TYPE = DocType.DR  # l'unico tipo che può essere in Word (Copilot lo nasconde)
-_TM_CODE = "VALORE_SUL_PC"  # codice interno fisso delle targhe
 
 
 def dr_qualifiers_valid(qualifiers: list[str], suffix: str) -> bool:
     """Nessun qualificatore o solo «Final»; per un Word, anche una coppia ammessa."""
     if suffix in (".doc", ".docx") and tuple(qualifiers) in PROCEDURE_LABELS:
         return True
-    return all(item == "Final" for item in qualifiers)
+    return {item.casefold() for item in qualifiers} <= {"Final".casefold()}
 
 
 def identify(
@@ -73,7 +70,7 @@ def identify(
 
     path = PurePosixPath(relative)
     suffix = path.suffix.lower()
-    if not suffix or suffix not in _EXTENSIONS:
+    if not suffix or suffix not in (".pdf", ".doc", ".docx"):
         return reject(ReasonCode.unsupported_extension)
 
     segments = path.stem.split("_")
@@ -82,7 +79,7 @@ def identify(
         return reject(ReasonCode.unparsable_name)
     if doc_type not in settings.doc_types:
         return reject(ReasonCode.type_not_supported)
-    if suffix in (".doc", ".docx") and doc_type != _WORD_TYPE:
+    if suffix in (".doc", ".docx") and doc_type != DocType.DR:
         return reject(ReasonCode.unsupported_extension)
 
     source = SourceRef(
@@ -124,7 +121,7 @@ def identify(
         doc_code=code,
         scope=scope,
         version=VersionRef(
-            kind=VersionKind.chapter, label=last, ordinal=(int(chapter.group(1)),)
+            kind=VersionKind.chapter, label=last, ordinal=(int(chapter[1]),)
         ),
         family=family,
         family_source=FamilySource.name if family is not None else None,
@@ -155,7 +152,7 @@ def _tm_ref(stem: str, source: SourceRef) -> DocumentRef | Rejection:
         return Rejection(key=source.key, reason=parsed)
     return DocumentRef(
         doc_type=DocType.TM,
-        doc_code=_TM_CODE,
+        doc_code="TM",
         scope=None,
         version=parsed.version,
         family=None,
@@ -177,7 +174,7 @@ def _dr_ref(segments: list[str], suffix: str, source: SourceRef) -> DocumentRef 
     if not middle or not middle[0] or not dr_qualifiers_valid(middle[1:], suffix):
         return Rejection(key=source.key, reason=ReasonCode.unparsable_name)
     try:
-        number = int(revision.group(1))
+        number = int(revision[1])
     except ValueError:
         return Rejection(key=source.key, reason=ReasonCode.unparsable_version)
     return DocumentRef(

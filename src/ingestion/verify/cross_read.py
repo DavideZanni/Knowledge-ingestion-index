@@ -42,13 +42,13 @@ _SAMPLE = 5  # esempi mancanti al massimo nei dati diagnostici
 # separato; mantenere l'ordine di lettura.
 SYSTEM_PROMPT = "VALORE_SUL_PC"
 
-_DASH = r"[-‐–—]"  # quattro tipi di trattino
+_DASH = r"[-–—−]"  # quattro tipi di trattino (da confermare)
 _FRAME_WORD_RE = re.compile(r"\b(sheet|foglio|page|pagina|blatt|seite)\b\s*\d", re.IGNORECASE)
 _COUNTER_RE = re.compile(r"(?<![\d/.,])(\d{1,3})\s*/\s*\d{1,3}(?![\d/.,])")
 # Due forme di codici dei documenti; i prefissi veri sono sul PC.
-_DOC_CODE_RE = re.compile(rf"\bVALORE_SUL_PC{_DASH}\d+\b|\bVALORE_SUL_PC_2{_DASH}\d+\b")
+_DOC_CODE_RE = re.compile(r"\bVALORE_SUL_PC" + _DASH + r"\d+\b" + r"|\bVALORE_SUL_PC_2\s?\d{3}[A-Z]\d{3,4}")
 _LOGOS = frozenset({"VALORE_SUL_PC"})  # nomi dei loghi
-_SWAP = str.maketrans(",.", ".,")  # virgola e punto scambiati
+_SWAP = str.maketrans({",": ".", ".": ","})  # virgola e punto scambiati
 _DIAMETER = str.maketrans({"⌀": "Ø", "∅": "Ø", "ø": "Ø", "º": "°"})
 
 
@@ -90,26 +90,23 @@ class CrossVerdict:
 
     def detail(self) -> dict[str, str]:
         if self.failure is not None:
-            return {"cross_read": "failed", "category": self.failure}
+            return {"cross_read": "failure", "cross_failure": self.failure}  # chiavi da confermare
         data = {
             "cross_read": "agree" if self.agree else "disagree",
-            "missing_in_second": str(len(self.missing_in_second)),
-            "missing_in_first": str(len(self.missing_in_first)),
+            "cross_missing_in_first": str(len(self.missing_in_first)),
+            "cross_missing_in_second": str(len(self.missing_in_second)),
         }
-        first, second = self.coverage
-        if first is not None:
-            data["coverage_first"] = f"{first:.4f}"
-        if second is not None:
-            data["coverage_second"] = f"{second:.4f}"
+        for name, value in zip(("cross_coverage_first", "cross_coverage_second"), self.coverage):
+            if value is not None:
+                data[name] = f"{value:.4f}"
         return data
 
     def diagnostic(self) -> dict[str, str]:
         """`detail()` più fino a `_SAMPLE` esempi mancanti per direzione (testo della pagina)."""
         data = self.detail()
-        if self.missing_in_second:
-            data["sample_missing_in_second"] = "; ".join(self.missing_in_second[:_SAMPLE])
-        if self.missing_in_first:
-            data["sample_missing_in_first"] = "; ".join(self.missing_in_first[:_SAMPLE])
+        # Chiavi da confermare.
+        data["cross_sample_missing_in_first"] = " ; ".join(self.missing_in_first[:_SAMPLE])
+        data["cross_sample_missing_in_second"] = " ; ".join(self.missing_in_second[:_SAMPLE])
         return data
 
 

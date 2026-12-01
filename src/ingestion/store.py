@@ -22,8 +22,7 @@ from ingestion.models import (
 
 def record_key(program: Program, doc_type: DocType, sha256: str, fingerprint: str) -> str:
     """Chiave del record: segmento fisso, programma, tipo, poi `<hash>__<impronta>.json`."""
-    # Il segmento iniziale è da confermare col confronto.
-    return f"extractions/{program}/{doc_type}/{sha256}__{fingerprint}.json"
+    return f"extracted/{program}/{doc_type}/{sha256}__{fingerprint}.json"
 
 
 def serialize_record(record: ExtractionRecord) -> bytes:
@@ -69,7 +68,7 @@ class LocalExtractionStore:
         if final.exists():
             return self._same_or_conflict(final, key, data)
         final.parent.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=final.parent)
+        handle, temporary = tempfile.mkstemp(dir=final.parent, prefix=final.name + ".", suffix=".tmp")
         try:
             with os.fdopen(handle, "wb") as stream:
                 stream.write(data)

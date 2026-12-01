@@ -65,7 +65,7 @@ def photo_line(report: PublicationReport) -> str | None:
 
 
 def build_notification(report: PublicationReport, report_key: str) -> Notification:
-    subject = report_title(report).split("\n")[0]  # da confermare col confronto
+    subject = report_title(report).split(" · ", 1)[0]  # da confermare col confronto
     lines = [counts_line(report)]
     photo = photo_line(report)
     if photo is not None:

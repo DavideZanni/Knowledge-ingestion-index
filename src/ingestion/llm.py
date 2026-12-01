@@ -58,15 +58,14 @@ _KNOWN_NAMES = frozenset().union(*_TEMPORARY.values(), *_PERMANENT.values())
 _TOOL_NAME = "emit_result"
 _TOOL_INSTRUCTION = "Answer only by calling the tool " + _TOOL_NAME + " with a valid input."
 _SCHEMA_RETRY_TEXT = (
-    "The previous answer did not match the required schema. Call the tool "
-    + _TOOL_NAME
-    + " again with a valid input."
+    "The previous answer did not match the required schema. Call the tool emit_result again "
+    "with a valid input."
 )
 _GEN55 = ("VALORE_SUL_PC", "VALORE_SUL_PC_2")  # coppia di identificatori di modelli
 _QUIET_LOGGERS = ("botocore", "boto3", "urllib3")
 
 # Variabile d'ambiente → campo di `ModelSettings`.
-_ENV: dict[str, str] = {
+_ENV = {
     "INGESTION_MODEL_ID": "model_id",
     "INGESTION_MODEL_REGION": "region",
     "INGESTION_MODEL_MAX_ATTEMPTS": "max_attempts",
@@ -83,8 +82,8 @@ _ENV: dict[str, str] = {
     "INGESTION_MODEL_RUN_ID": "run_id",
 }
 
-SPEND_CAP_MAX_USD = 50.0  # tetto massimo del budget: valore sul PC, da confermare
-_REGION = "VALORE_SUL_PC"  # l'unica regione ammessa
+SPEND_CAP_MAX_USD = 300.0  # tetto massimo del budget
+_REGION = "eu-south-1"  # l'unica regione ammessa
 
 # Tariffe in dollari per milione di token (ingresso, uscita): modelli e prezzi sul PC.
 _PRICES: dict[str, tuple[float, float]] = {
@@ -158,32 +157,27 @@ class ModelSettings(Contract):
     run_id: str | None = Field(default=None, max_length=100, pattern=_RUN_ID)
 
     def __init__(self, **data: Any) -> None:
-        error: ModelSettingsError | None = None
         try:
             super().__init__(**data)
         except ValidationError as exc:
             fields = sorted(
-                {
-                    ".".join(str(part) for part in item["loc"]) or "impostazioni"
-                    for item in exc.errors()
-                }
+                {".".join(str(part) for part in item["loc"]) or "settings" for item in exc.errors()}
             )
-            error = ModelSettingsError("impostazioni del modello non valide: " + ", ".join(fields))
-        if error is not None:
-            raise error  # fuori dal blocco: niente valori né causa della validazione
+            # Niente valori né causa della validazione nel messaggio.
+            raise ModelSettingsError("invalid_model_settings:" + ",".join(fields)) from None
 
     @field_validator("model_id")
     @classmethod
     def _eu_profile_only(cls, value: str) -> str:
         if not value.startswith("eu."):
-            raise ValueError("serve un profilo di inferenza eu.")
+            raise ValueError("model_id must be an eu.* inference profile")
         return value
 
     @field_validator("region")
     @classmethod
     def _eu_region_only(cls, value: str) -> str:
-        if value != _REGION:
-            raise ValueError("regione non ammessa")
+        if value != "eu-south-1":
+            raise ValueError("region must be eu-south-1")
         return value
 
     @field_validator("spend_ledger_path")
