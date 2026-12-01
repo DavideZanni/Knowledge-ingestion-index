@@ -17,12 +17,6 @@ from ingestion.source import (
     SourceTemporaryError,
 )
 
-# Codici AWS di oggetto o versione assente (da confermare col confronto).
-_NOT_FOUND = frozenset({"NoSuchKey", "NoSuchVersion", "404"})
-_ACCESS_DENIED = frozenset({"AccessDenied", "403"})
-_CONDITION_FAILED = frozenset({"PreconditionFailed", "ConditionalRequestConflict"})
-
-
 def _etag(value: object) -> str | None:
     """ETag senza virgolette; `None` se non è una stringa o è vuoto."""
     if not isinstance(value, str) or not value:
@@ -30,7 +24,7 @@ def _etag(value: object) -> str | None:
     return value.strip('"')
 
 
-def _read_body(response: dict[str, Any]) -> bytes:
+def _read_body(response: dict) -> bytes:  # type: ignore[type-arg]
     """Legge `Body` e lo chiude sempre. Se manca o la lettura fallisce, l'errore si propaga."""
     body = response["Body"]
     try:
@@ -62,7 +56,7 @@ def _error_code(exc: Exception) -> str | None:
 class S3SourceBucket(SourceBucket):
     """La sorgente dei documenti su S3 (solo lettura)."""
 
-    def __init__(self, client: Any, bucket: str) -> None:
+    def __init__(self, client: Any, bucket: str):
         self.client = client
         self.bucket = bucket
 
@@ -85,7 +79,7 @@ class S3SourceBucket(SourceBucket):
             response = self.client.get_object(**request)
             data = _read_body(response)
         except Exception as exc:
-            if _error_code(exc) in _NOT_FOUND:
+            if _error_code(exc) in {"NoSuchKey", "NoSuchVersion", "404", "NotFound"}:
                 raise SourceNotFound(type(exc).__name__) from exc
             raise SourceTemporaryError(type(exc).__name__) from exc
         return ObjectRead(
@@ -98,7 +92,7 @@ class S3SourceBucket(SourceBucket):
 class S3ObjectStore:
     """L'archivio su S3: ogni chiave ha davanti il prefisso configurato."""
 
-    def __init__(self, client: Any, bucket: str, prefix: str = "") -> None:
+    def __init__(self, client: Any, bucket: str, prefix: str = ""):
         self.client = client
         self.bucket = bucket
         self.prefix = prefix
@@ -111,10 +105,10 @@ class S3ObjectStore:
             data = _read_body(response)
         except Exception as exc:
             code = _error_code(exc)
-            if code in _NOT_FOUND:
+            if code in {"NoSuchKey", "404", "NotFound"}:
                 return None
             # Con un diniego S3 non dice se l'oggetto manca: si controlla solo quella chiave.
-            if code in _ACCESS_DENIED and not self._exists(full_key):
+            if code in {"AccessDenied", "Forbidden", "403"} and not self._exists(full_key):
                 return None
             raise SnapshotWriteError(full_key) from exc
         return StoredObject(data=data, etag=_required_etag(response.get("ETag"), full_key))
@@ -151,7 +145,7 @@ class S3ObjectStore:
                 Bucket=self.bucket, Key=full_key, Body=data, **conditions
             )
         except Exception as exc:
-            if _error_code(exc) in _CONDITION_FAILED:
+            if _error_code(exc) in {"PreconditionFailed", "ConditionalRequestConflict", "412"}:
                 return None
             raise SnapshotWriteError(full_key) from exc
         return _required_etag(response.get("ETag"), full_key)
@@ -163,8 +157,11 @@ class S3ObjectStore:
         try:
             paginator = self.client.get_paginator("list_objects_v2")
             for page in paginator.paginate(Bucket=self.bucket, Prefix=full_prefix):
-                for item in page.get("Contents", []):
-                    keys.append(item["Key"][len(self.prefix) :])
+                keys.extend(
+                    item["Key"][len(self.prefix) :]
+                    for item in page.get("Contents", [])
+                    if item["Key"].startswith(self.prefix)
+                )
         except Exception as exc:
             raise SnapshotWriteError(full_prefix) from exc
         return Listing(keys=keys, complete=True)

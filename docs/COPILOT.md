@@ -18,7 +18,7 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), clone in
 `C:\copie\Knowledge-ingestion-index`; dalle descrizioni `models.py` (i nomi di molti campi sono
-indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`.
+indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`, `source.py`; `knowledge/` ripartita dalla versione del 17-11 di `knowledge-index` (la più vicina a quella del PC).
 
 1. **Aggiungere la copia a VS Code** (una volta sola). Nel terminale:
 
@@ -45,11 +45,20 @@ indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`.
      e in fondo `CONFRONTO: uguali N, diversi N, mancanti N`.
    - **Mandami:** le catture di `confronto.txt` (blocchi `DIVERSO` e riga finale; la lista
      `MANCANO` basta una volta).
-3. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**, prima
-   `Stesso schema in 6 punti per src/ingestion/source.py`, poi `store.py`, poi `config.py`.
+3. **Tutte le differenze di un file** (quando Claude lo chiede). Come il passo 2, con
+   `--file` e il nome del file in fondo; esce `C:\copie\file.txt`:
+
+   ```powershell
+   $env:PYTHONUTF8 = 1; $c = "C:\copie\Knowledge-ingestion-index"; $v = @(); if (Test-Path C:\copie\valori.txt) { $v = @("C:\copie\valori.txt") }; .\.venv\Scripts\python.exe -B "$c\tools\confronta.py" . $c @v --file src/ingestion/models.py *> C:\copie\file.txt; code C:\copie\file.txt
+   ```
+
+   - **Deve uscire:** `== DIVERSO <file>` con tutte le differenze e i testi interi.
+   - **Mandami:** le catture di tutto il file `file.txt`.
+4. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**,
+   `Stesso schema in 6 punti per src/ingestion/store.py`, poi `config.py`, poi `runtime.py`.
    Sempre un file per nome: «procedi» fa scegliere a Copilot e può saltare file.
    - **Mandami:** le catture, con il nome del file.
-4. **Quando un file resta `DIVERSO` e non basta** (Claude lo dice): confronto con Copilot (1.3)
+5. **Quando un file resta `DIVERSO` e non basta** (Claude lo dice): confronto con Copilot (1.3)
    solo per quel file.
 
 ---
@@ -116,7 +125,7 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 | Gruppo | File (in `src/ingestion/`) | Righe |
 |---|---|---|
 | ✅ | `models.py` (fatto il 1-12) | 1.035 |
-| 1 | `source.py`, `store.py`, `config.py` (`notify.py`, `aws_adapters.py`, `identify.py` ✅) | 260 |
+| 1 | `store.py`, `config.py`, `runtime.py` (`notify.py`, `aws_adapters.py`, `identify.py`, `source.py` ✅) | 290 |
 | 2 | `llm.py` | 730 |
 | 3 | `readers/`: `cross_check.py`, `doc.py`, `docx.py`, `pdf.py`, `visual.py`, `visual_pdf.py` | 1.850 |
 | 4 | `document_markdown.py`, `documents.py` | 930 |

@@ -4,6 +4,8 @@ Uso, dalla cartella `ingestion_v2` del PC:
 
     python -B C:\\copie\\Knowledge-ingestion-index\\tools\\confronta.py . C:\\copie\\Knowledge-ingestion-index
 
+Con `--file src/ingestion/llm.py`: solo quel file, tutte le differenze e i testi interi.
+
 Per i file `.py` confronta la struttura, non le righe (la copia è riscritta): import, costanti,
 classi con basi e campi, funzioni con argomenti e default, e dentro ogni funzione i letterali, le
 chiamate, gli errori sollevati e catturati e quanti `if`, cicli, `try` e `return` ci sono. Per gli
@@ -39,6 +41,7 @@ _COUNTED = {
 class Masker:
     def __init__(self, words: list[str]) -> None:
         self.words = [word for word in words if word]
+        self.width = 70  # con --file: 400
 
     def hide(self, text: str) -> str:
         if _LONG_NUMBER.search(text) or any(word in text for word in self.words):
@@ -47,7 +50,7 @@ class Masker:
 
     def __call__(self, text: str) -> str:
         text = self.hide(text)
-        return text if len(text) <= 70 else text[:67] + "..."
+        return text if len(text) <= self.width else text[: self.width - 3] + "..."
 
 
 def _files(root: Path) -> dict[str, Path]:
@@ -133,9 +136,19 @@ def _shape(node: ast.AST) -> dict[str, int]:
 
 
 def _signature(func: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    """Nome, argomenti, default e decoratori; senza tipi (non cambiano il comportamento)."""
+    args = func.args
+    plain = ast.arguments(
+        posonlyargs=[ast.arg(arg=item.arg) for item in args.posonlyargs],
+        args=[ast.arg(arg=item.arg) for item in args.args],
+        vararg=ast.arg(arg=args.vararg.arg) if args.vararg else None,
+        kwonlyargs=[ast.arg(arg=item.arg) for item in args.kwonlyargs],
+        kw_defaults=args.kw_defaults,
+        kwarg=ast.arg(arg=args.kwarg.arg) if args.kwarg else None,
+        defaults=args.defaults,
+    )
     decorators = "".join(f"@{_text(item)} " for item in func.decorator_list)
-    returns = f" -> {_text(func.returns)}" if func.returns is not None else ""
-    return f"{decorators}{func.name}({_text(func.args)}){returns}"
+    return f"{decorators}{func.name}({_text(plain)})"
 
 
 def _describe_function(func: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, object]:
@@ -162,7 +175,12 @@ def _describe(tree: ast.Module) -> dict[str, dict[str, object]]:
                 imports.add(f"{module}.{alias.name}" if module else alias.name)
         elif isinstance(node, ast.Assign | ast.AnnAssign):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
+            names = [
+                item
+                for target in targets
+                for item in (target.elts if isinstance(target, ast.Tuple) else [target])
+            ]
+            for target in names:
                 items[f"costante {_text(target)}"] = {
                     "tipo": _text(getattr(node, "annotation", None)),
                     "letterali": _literals(node),
@@ -277,6 +295,11 @@ def compare_text(original: Path, copy: Path) -> list[str]:
 def main(argv: list[str]) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
+    only: str | None = None
+    if "--file" in argv:
+        at = argv.index("--file")
+        only = argv[at + 1].replace("\\", "/")
+        argv = argv[:at] + argv[at + 2 :]
     if len(argv) not in (2, 3):
         print(__doc__)
         return 2
@@ -285,12 +308,15 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3:
         words = Path(argv[2]).read_text("utf-8").splitlines()
     mask = Masker([word.strip() for word in words])
+    limit = MAX_LINES
+    if only is not None:
+        mask.width, limit = 400, 10_000  # un file solo: tutte le differenze, testi interi
 
     left, right = _files(original_root), _files(copy_root)
     missing = sorted(name for name in left if name not in right)
     equal, different = 0, 0
     for name in sorted(left):
-        if name in missing:
+        if name in missing or (only is not None and name != only):
             continue
         if name.endswith(".py"):
             diff = compare_python(left[name], right[name], mask)
@@ -301,10 +327,12 @@ def main(argv: list[str]) -> int:
             continue
         different += 1
         print(f"\n== DIVERSO {name}")
-        for line in diff[:MAX_LINES]:
+        for line in diff[:limit]:
             print(f"   - {line}")
-        if len(diff) > MAX_LINES:
-            print(f"   ... e altre {len(diff) - MAX_LINES} differenze")
+        if len(diff) > limit:
+            print(f"   ... e altre {len(diff) - limit} differenze (tutte: --file {name})")
+    if only is not None:
+        return 0
     if missing:
         print(f"\n== MANCANO nella copia ({len(missing)}):")
         print("   " + ", ".join(missing))

@@ -17,7 +17,6 @@ Un record illeggibile finisce tra gli scartati con un codice (`json_invalido`,
 documento. Un tipo dell'altro programma si conta in `dropped` (`not_in_program:<tipo>`).
 """
 
-import dataclasses
 import hashlib
 import json
 import re
@@ -45,10 +44,8 @@ PROGRAM_TYPES = {
 }
 CANCELLED = "annullata"
 BLOCKED = "blocked"
-NEEDS_REVIEW = "needs_review"
 BLOCKABLE_ROWS = frozenset({"TM", "SP", "DR"})
 OTHER = "OTHER"
-REPAIR_TYPES = frozenset({"RN", "RI"})
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _HAS_VALUE = re.compile(r"[A-Za-z0-9]")
 _TYPE_LABEL = re.compile(r"[^A-Za-z0-9_-]+")
@@ -96,33 +93,6 @@ def _pages(extraction: Mapping[str, Any]) -> list[str]:
     return pages_text(sorted(pages, key=lambda page: page.number))
 
 
-def _strings(value: Any) -> list[str]:
-    """Testi contenuti in `header_footer`, qualunque sia la forma (testo, lista, oggetto)."""
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, Mapping):
-        return [text for item in value.values() for text in _strings(item)]
-    if isinstance(value, list):
-        return [text for item in value for text in _strings(item)]
-    return []
-
-
-def _header_lines(extraction: Mapping[str, Any]) -> list[str]:
-    """Testate e piè di pagina (`pages[].text.header_footer`) delle pagine lette: servono
-    solo a confermare il codice del documento, non entrano nel testo."""
-    out: list[str] = []
-    for page in sorted(
-        _list(extraction, "pages"), key=lambda page: int(_need(page, "page_number"))
-    ):
-        text = page.get("text")
-        if not isinstance(text, Mapping) or page.get("outcome") == "failed":
-            continue
-        out.extend(
-            line for value in _strings(text.get("header_footer")) for line in value.splitlines()
-        )
-    return out
-
-
 def _procedure_lines(extraction: Mapping[str, Any]) -> list[str]:
     """Procedura DR: ogni sezione è una pagina, con titolo, paragrafi e righe delle tabelle."""
     tables = extraction.get("tables") or []
@@ -156,18 +126,11 @@ def _version_label(record: Mapping[str, Any]) -> str | None:
     return _opt(version.get("label")) if isinstance(version, Mapping) else None
 
 
-def _manual(
-    key: str,
-    kind: str,
-    record: Mapping[str, Any],
-    lines: list[str],
-    header_lines: Iterable[str] = (),
-) -> Entries:
+def _manual(key: str, kind: str, record: Mapping[str, Any], lines: list[str]) -> Entries:
     published, partial = status_flags(str(_need(record, "status")))
     doc = ManualDoc(
         key=key,
         lines=tuple(lines),
-        header_lines=tuple(header_lines),
         code=_opt(_document(record).get("doc_code")),
         version=_version_label(record),
         title=key,
@@ -253,12 +216,6 @@ def _dr(record: Mapping[str, Any], extraction: Mapping[str, Any]) -> Entries:
 # ---------------------------------------------------------------- EJ200
 
 
-def _detected(extraction: Mapping[str, Any]) -> str | None:
-    """Tipo riconosciuto dalla lettura del documento; può non coincidere con la cartella."""
-    value = _opt(extraction.get("detected_type"))
-    return None if value is None else _TYPE_LABEL.sub("_", value.upper())[:40]
-
-
 def document_id(key: str, relative_folder: str) -> str:
     """Nome sicuro e stabile tra un giro e l'altro; l'impronta del percorso distingue due
     documenti con lo stesso nome in cartelle diverse (fonti diverse)."""
@@ -270,13 +227,8 @@ def _rdr(
     key: str, folder: str, record: Mapping[str, Any], extraction: Mapping[str, Any]
 ) -> Entries:
     entries = Entries()
-    detected = _detected(extraction)
-    if detected == OTHER:
-        entries.dropped["rdr_not_rdr"] += 1  # non è un RDR: resta fuori
-        return entries
-    if detected is not None and detected != "RDR":
-        # Cartella sbagliata: i campi letti per un RDR non valgono per un altro tipo.
-        entries.dropped[f"cartella_sbagliata:RDR->{detected}"] += 1
+    if extraction.get("detected_type") == OTHER:
+        entries.dropped["rdr_not_rdr"] += 1  # escluso finché una persona non decide
         return entries
     code = _opt(extraction.get("rdr_no"))
     if code is None:
@@ -304,23 +256,9 @@ def _repair(
     key: str, kind: str, folder: str, record: Mapping[str, Any], extraction: Mapping[str, Any]
 ) -> Entries:
     entries = Entries()
-    detected = _detected(extraction)
-    if detected == OTHER:
+    if extraction.get("detected_type") == OTHER:
         entries.dropped["repair_not_rn_ri"] += 1
         return entries
-    if detected is not None and detected not in REPAIR_TYPES:
-        entries.dropped[f"cartella_sbagliata:{kind}->{detected}"] += 1
-        return entries
-    # RN e RI hanno gli stessi campi: vale il tipo riconosciuto, non la cartella.
-    if detected is None:
-        type_check = "unknown"
-        entries.corrected[f"tipo_non_verificato:{kind}"] += 1
-    elif detected == kind:
-        type_check = "confirmed"
-    else:
-        type_check = "from_reading"
-        entries.corrected[f"tipo_dalla_lettura:{kind}->{detected}"] += 1
-        kind = detected
     code = _opt(extraction.get("document_code"))
     if code is None:
         entries.dropped["repair_no_code"] += 1
@@ -345,7 +283,6 @@ def _repair(
             title=_opt(extraction.get("title")) or key,
             published=published,
             partial=partial,
-            type_check=type_check,
         )
     )
     return entries
@@ -373,15 +310,11 @@ def _record_entries(record: Any, key: str, folder: str, program: str) -> Entries
         # targhe, schede e DR non hanno quel campo, quindi si tolgono.
         entries = Entries()
         entries.dropped[f"{kind.lower()}_record_blocked"] += 1
-        if kind == "SP":
-            entries.blocked_sheet_editions.append(
-                (_opt(extraction.get("table_id")) or "", edition_rank(_version_label(record)))
-            )
         return entries
 
     readers: dict[str, Callable[[], Entries]] = {
-        "RM": lambda: _manual(key, kind, record, _pages(extraction), _header_lines(extraction)),
-        "SPM": lambda: _manual(key, kind, record, _pages(extraction), _header_lines(extraction)),
+        "RM": lambda: _manual(key, kind, record, _pages(extraction)),
+        "SPM": lambda: _manual(key, kind, record, _pages(extraction)),
         "DR_PROC": lambda: _manual(key, kind, record, _procedure_lines(extraction)),
         "TM": lambda: _tags(extraction),
         "SP": lambda: _sheets(record, extraction),
@@ -390,14 +323,7 @@ def _record_entries(record: Any, key: str, folder: str, program: str) -> Entries
         "RN": lambda: _repair(key, kind, folder, record, extraction),
         "RI": lambda: _repair(key, kind, folder, record, extraction),
     }
-    entries = readers[kind]()
-    if kind in BLOCKABLE_ROWS and str(_need(record, "status")) == NEEDS_REVIEW:
-        entries.tags = [dataclasses.replace(row, partial=True) for row in entries.tags]
-        entries.sheets = [dataclasses.replace(row, partial=True) for row in entries.sheets]
-        entries.dr = [dataclasses.replace(row, partial=True) for row in entries.dr]
-        rows = {"TM": len(entries.tags), "SP": len(entries.sheets), "DR": len(entries.dr)}
-        entries.partial_rows[kind.lower()] += rows[kind]
-    return entries
+    return readers[kind]()
 
 
 def _record_files(folder: Path) -> Iterable[Path]:

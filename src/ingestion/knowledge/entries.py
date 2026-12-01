@@ -24,17 +24,12 @@ class ManualDoc:
     published: bool = True
     partial: bool = False
     aliases: tuple[str, ...] = ()
-    # Testate e piè di pagina estratti a parte: servono solo a confermare il codice del
-    # documento (LEAP) e non entrano nel testo scritto.
-    header_lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class TagRow:
     tag: str
     function: str | None = None
-    # Da un record `needs_review`: finisce in uncertainty.json, non in machine_tags.json.
-    partial: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,7 +43,6 @@ class SheetRow:
     engine_families: tuple[str, ...] = ()
     table_id: str = ""
     edition_rank: tuple[int, str] = (0, "")
-    partial: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,7 +54,6 @@ class DrRow:
     tasks: tuple[str, ...] = ()
     # Vuoto = lo deduce build_index dai task (solo se stanno tutti in un solo manuale).
     manual: str | None = None
-    partial: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,10 +69,6 @@ class CatalogDoc:
     published: bool = True
     partial: bool = False
     references: tuple[str, ...] = ()
-    # Come è noto il tipo: `confirmed` (lettura e cartella d'accordo), `unknown` (la lettura
-    # non lo dice), `from_reading` (la cartella diceva un altro tipo). Serve a scegliere tra
-    # copie con lo stesso codice e issue; non finisce nel file scritto.
-    type_check: str = "confirmed"
 
 
 @dataclass
@@ -90,15 +79,6 @@ class Entries:
     dr: list[DrRow] = field(default_factory=list)
     catalog: list[CatalogDoc] = field(default_factory=list)
     dropped: Counter[str] = field(default_factory=Counter)
-    # Correzioni automatiche fatte in lettura (es. tipo preso dalla lettura e non dalla
-    # cartella), per codice: le voci restano nell'indice.
-    corrected: Counter[str] = field(default_factory=Counter)
-    # Righe TM/SP/DR entrate da record `needs_review`: nei file non si distinguono (il formato
-    # di v2 non ha il campo), quindi si contano qui per tipo.
-    partial_rows: Counter[str] = field(default_factory=Counter)
-    # Edizioni SP bloccate: (tabella, ordine dell'edizione). Servono a dire quando l'edizione
-    # più recente di una tabella è bloccata e l'indice usa una precedente.
-    blocked_sheet_editions: list[tuple[str, tuple[int, str]]] = field(default_factory=list)
 
     def extend(self, other: "Entries") -> None:
         self.manuals.extend(other.manuals)
@@ -107,9 +87,6 @@ class Entries:
         self.dr.extend(other.dr)
         self.catalog.extend(other.catalog)
         self.dropped.update(other.dropped)
-        self.corrected.update(other.corrected)
-        self.partial_rows.update(other.partial_rows)
-        self.blocked_sheet_editions.extend(other.blocked_sheet_editions)
 
 
 def status_flags(status: str) -> tuple[bool, bool]:

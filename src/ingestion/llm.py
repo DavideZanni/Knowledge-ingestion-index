@@ -23,18 +23,18 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 from ingestion.models import Contract
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("ingestion.llm")
 
 # Campi del contesto della chiamata in corso (documento, pagina, passo...), per il registro.
-_CALL_CONTEXT: contextvars.ContextVar[dict[str, str | int | list[int] | None] | None] = (
-    contextvars.ContextVar("ingestion_model_call_context", default=None)
+_CALL_CONTEXT: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
+    "ingestion_llm_call_context", default=None
 )
 
 # Errori che si possono ripetere, per categoria (nomi dei codici AWS, da confermare).
 _TEMPORARY: dict[str, frozenset[str]] = {
     "rate_limit": frozenset({"ThrottlingException", "TooManyRequestsException"}),
     "timeout": frozenset(
-        {"ModelTimeoutException", "ReadTimeoutError", "ConnectTimeoutError", "ReadTimeout"}
+        {"ModelTimeoutException", "ReadTimeoutError", "ConnectTimeoutError", "TimeoutError"}
     ),
     "server": frozenset(
         {
@@ -56,8 +56,8 @@ _REFUSAL_STOPS = frozenset({"refusal", "content_filtered", "guardrail_intervened
 _KNOWN_NAMES = frozenset().union(*_TEMPORARY.values(), *_PERMANENT.values())
 
 # Risposta strutturata: il modello deve usare questo strumento (testi da confermare).
-_TOOL_NAME = "record_result"
-_TOOL_INSTRUCTION = f"Rispondi solo chiamando lo strumento {_TOOL_NAME}."
+_TOOL_NAME = "emit_result"
+_TOOL_INSTRUCTION = "Answer only by calling the tool " + _TOOL_NAME + " with a valid input."
 _SCHEMA_RETRY_TEXT = (
     "Il risultato precedente non rispetta lo schema. Chiama di nuovo lo strumento "
     f"{_TOOL_NAME} con un risultato valido."

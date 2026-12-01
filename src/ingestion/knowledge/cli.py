@@ -19,11 +19,10 @@ from typing import Any
 
 from ingestion.knowledge.build import PROGRAMS, KnowledgeIndex, build_index, parse_aliases
 from ingestion.knowledge.ingestion import read_ingestion_folder
-from ingestion.knowledge.publish import find_orphans, publish_index, remove_orphan
+from ingestion.knowledge.publish import publish_index
 from ingestion.knowledge.sources import ALIASES_FILE, read_folder
 from ingestion.knowledge.stores import LocalDirStore, S3Store, Store
 from ingestion.knowledge.text import (
-    DEFAULT_DOCUMENT_CODE,
     DEFAULT_LONG_TASK_LINES,
     DEFAULT_TASK_CODE,
     DEFAULT_TOC_LINE,
@@ -39,8 +38,7 @@ class UsageError(Exception):
 
 
 def load_rules(path: Path | None) -> TaskRules:
-    """`regole.json`: {"codice_task": regex, "riga_sommario": regex o null, "avviso_righe": N,
-    "codice_documento": regex o null}."""
+    """`regole.json`: {"codice_task": regex, "riga_sommario": regex o null, "avviso_righe": N}."""
     if path is None:
         return TaskRules()
     try:
@@ -54,7 +52,6 @@ def load_rules(path: Path | None) -> TaskRules:
             task_code=loaded.get("codice_task", DEFAULT_TASK_CODE),
             toc_line=loaded.get("riga_sommario", DEFAULT_TOC_LINE),
             long_task_lines=int(loaded.get("avviso_righe", DEFAULT_LONG_TASK_LINES)),
-            document_code=loaded.get("codice_documento", DEFAULT_DOCUMENT_CODE),
         )
     except (TypeError, ValueError) as exc:
         raise UsageError(str(exc)) from exc
@@ -144,36 +141,6 @@ def _pubblica(args: argparse.Namespace) -> int:
     return 0 if result.status in {"published", "unchanged"} else 1
 
 
-def _orfane(args: argparse.Namespace) -> int:
-    store = _store(args)
-    if args.rimuovi:
-        removed = remove_orphan(
-            store,
-            args.radice,
-            args.rimuovi,
-            confirm_stopped=args.processo_fermo,
-            min_age_minutes=args.eta_minima,
-        )
-        _print({"stato": "rimossa", "versione": args.rimuovi, "file_rimossi": removed})
-        return 0
-    _print(
-        {
-            "orfane": [
-                {
-                    "versione": item.version,
-                    "prenotata": item.reserved,
-                    "creata": item.created,
-                    "stato": item.state,
-                    "ferma": item.stopped,
-                    "file": item.files,
-                }
-                for item in find_orphans(store, args.radice)
-            ]
-        }
-    )
-    return 0
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="knowledge-index", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="comando", required=True)
@@ -212,29 +179,6 @@ def _parser() -> argparse.ArgumentParser:
     publish.add_argument("--paralleli", type=int, default=8, help="Caricamenti contemporanei.")
     publish.add_argument("--rapporto", help="Dove scrivere il rapporto in markdown.")
     publish.set_defaults(handler=_pubblica)
-
-    orphans = commands.add_parser(
-        "orfane", help="Elenca (o toglie) le versioni prenotate o scritte e mai puntate."
-    )
-    where = orphans.add_mutually_exclusive_group(required=True)
-    where.add_argument("--cartella-store", help="Cartella con la forma del bucket (prove).")
-    where.add_argument("--bucket", help="Bucket S3 (serve boto3).")
-    orphans.add_argument("--base", default="", help="Prefisso nel bucket.")
-    orphans.add_argument("--radice", required=True, help="Es. knowledge/civil")
-    orphans.add_argument("--rimuovi", metavar="VERSIONE", help="Toglie questa versione orfana.")
-    orphans.add_argument(
-        "--processo-fermo",
-        action="store_true",
-        help="Conferma che nessuna pubblicazione è in corso: serve per togliere una versione "
-        "il cui stato non dice che il giro si è fermato.",
-    )
-    orphans.add_argument(
-        "--eta-minima",
-        type=int,
-        default=60,
-        help="Con --processo-fermo: minuti minimi dalla prenotazione.",
-    )
-    orphans.set_defaults(handler=_orfane)
     return parser
 
 

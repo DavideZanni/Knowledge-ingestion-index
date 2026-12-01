@@ -488,7 +488,7 @@ class BBox(Contract):
     @model_validator(mode="after")
     def _ordered(self) -> Self:
         if self.x0 > self.x1 or self.top > self.bottom:
-            raise ValueError("BBox: servono x0 <= x1 e top <= bottom")
+            raise ValueError("bbox requires x0 <= x1 and top <= bottom")
         return self
 
 
@@ -546,11 +546,11 @@ class PageText(Contract):
     def _consistent(self) -> Self:
         for span in (*self.deleted_text, *self.changed_in_issue):
             if span.page_number != self.page_number:
-                raise ValueError("PageText: testo di un'altra pagina")
+                raise ValueError("every span must belong to the page")
         if self.source != PageSource.visual and (
             self.model is not None or self.prompt_version is not None
         ):
-            raise ValueError("PageText: model e prompt_version solo per la lettura visiva")
+            raise ValueError("model and prompt_version are allowed only for visual pages")
         return self
 
 
@@ -563,9 +563,9 @@ class PageResult(Contract):
     @model_validator(mode="after")
     def _consistent(self) -> Self:
         if self.outcome in (PageOutcome.failed, PageOutcome.needs_review) and not self.reasons:
-            raise ValueError("PageResult: una pagina fallita o da rivedere ha almeno un motivo")
+            raise ValueError("outcome " + self.outcome + " requires at least one reason")
         if self.text is not None and self.text.page_number != self.page_number:
-            raise ValueError("PageResult: il testo è di un'altra pagina")
+            raise ValueError("text must belong to the page")
         return self
 
 

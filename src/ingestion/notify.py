@@ -30,13 +30,13 @@ class Notifier(Protocol):
 class FakeNotifier:
     """Registra gli avvisi in memoria; con `fail_with` solleva quell'errore."""
 
-    def __init__(self, fail_with: Exception | None = None) -> None:
+    def __init__(self, fail_with: Exception | None = None):
         self.sent: list[Notification] = []
-        self._fail_with = fail_with
+        self.fail_with = fail_with
 
     def send(self, notification: Notification) -> None:
-        if self._fail_with is not None:
-            raise self._fail_with
+        if self.fail_with is not None:
+            raise self.fail_with
         self.sent.append(notification)
 
 
@@ -47,7 +47,7 @@ class NotifySettings(Contract):
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Self:
         topic_ref = (environ.get(TOPIC_ENV) or "").strip() or None
-        return cls(topic_ref=topic_ref, enabled=topic_ref is not None)
+        return cls(topic_ref=topic_ref, enabled=bool(topic_ref))
 
 
 class NotifyOutcome(Contract):
@@ -62,8 +62,8 @@ def photo_line(report: PublicationReport) -> str | None:
     if delta is None:
         return None
     return (
-        f"Fotografia: {delta.added} aggiunti, {delta.changed} cambiati, "
-        f"{delta.removed} rimossi, {delta.withheld} trattenuti"
+        f"Fotografia: nuovi {len(delta.added)} · cambiati {len(delta.changed)}"
+        f" · tolti {len(delta.removed)} · trattenuti {len(delta.withheld)}"
     )
 
 

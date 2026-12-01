@@ -57,8 +57,7 @@ class MemoryStore:
         self.writes.append(key)
 
     def _someone_else(self, key: str) -> bool:
-        # Solo il puntatore: la prenotazione della versione non conta.
-        if self.move_pointer_before_next_conditional_write and key.endswith("current.json"):
+        if self.move_pointer_before_next_conditional_write:
             self.move_pointer_before_next_conditional_write = False
             self._objects[key] = b'{"scritto": "da un altro giro"}'
             return True
@@ -88,9 +87,8 @@ class MemoryStore:
 
 class LocalDirStore:
     """Una cartella con la stessa forma del bucket: per provare in locale e per gli esperimenti
-    di v2 (la cartella si legge con `LocalDirObjectStore`). `write_if_absent` è atomica anche
-    tra processi (collegamento del file, che fallisce se esiste già); `write_if_match` no:
-    va bene per un solo scrittore del puntatore."""
+    di v2 (la cartella si legge con `LocalDirObjectStore`). Le condizioni non sono atomiche
+    tra processi diversi: va bene per un solo scrittore."""
 
     def __init__(self, root: Path) -> None:
         self._root = root.resolve()
@@ -136,19 +134,10 @@ class LocalDirStore:
         return True
 
     def write_if_absent(self, key: str, data: bytes) -> bool:
-        path = self._path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-        try:
-            with os.fdopen(handle, "wb") as out:
-                out.write(data)
-            # Il collegamento crea il file intero in un colpo e fallisce se esiste già.
-            os.link(temporary, path)
-            return True
-        except FileExistsError:
+        if self.read(key) is not None:
             return False
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        self.write(key, data)
+        return True
 
     def list_keys(self, prefix: str) -> tuple[list[str], bool]:
         keys = [
