@@ -1,0 +1,535 @@
+"""Contratti e tipi condivisi della pipeline di ingestion.
+
+Enumerazioni, modelli Pydantic immutabili, validazioni e il catalogo dei motivi (`REASONS`)
+con livello, stato, messaggio e azione.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime
+from enum import StrEnum
+from typing import Literal, Protocol, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+# --- Enumerazioni ---
+
+
+class Program(StrEnum):
+    civil = "civil"
+    ej200 = "ej200"
+
+
+class DocType(StrEnum):
+    SPM = "SPM"
+    RM = "RM"
+    DR = "DR"
+    DR_PROC = "DR_PROC"
+    SP = "SP"
+    TM = "TM"
+    RDR = "RDR"
+    RN = "RN"
+    RI = "RI"
+
+
+class Family(StrEnum):
+    GENX = "GENX"
+    LEAP = "LEAP"
+    EJ200 = "EJ200"
+
+
+class FamilySource(StrEnum):
+    name = "name"
+    text = "text"
+
+
+class VersionKind(StrEnum):
+    chapter = "chapter"
+    revision = "revision"
+    date = "date"
+    edition_date = "edition_date"
+    issue = "issue"
+
+
+class GlyphHealth(StrEnum):
+    ok = "ok"
+    degraded = "degraded"
+    broken = "broken"
+
+
+class PageSource(StrEnum):
+    native = "native"
+    visual = "visual"
+
+
+class PageOutcome(StrEnum):
+    native = "native"
+    visual = "visual"
+    needs_review = "needs_review"
+    failed = "failed"
+    corrected = "corrected"
+    cross_checked = "cross_checked"
+
+
+class EvidenceSubject(StrEnum):
+    token = "token"
+    field = "field"
+    table_row = "table_row"
+
+
+class EvidenceStatus(StrEnum):
+    verified = "verified"
+    unverified = "unverified"
+    not_required = "not_required"
+
+
+class EvidenceSource(StrEnum):
+    text_layer_pdfium = "text_layer_pdfium"
+    text_layer_pdfplumber = "text_layer_pdfplumber"
+    ocr = "ocr"
+    second_model_reading = "second_model_reading"
+    human = "human"
+
+
+class Independence(StrEnum):
+    independent = "independent"
+    partial = "partial"
+    same_source = "same_source"
+
+
+class CheckLevel(StrEnum):
+    ok = "ok"
+    warning = "warning"
+    needs_review = "needs_review"
+    block = "block"
+
+
+class RecordStatus(StrEnum):
+    ok = "ok"
+    needs_review = "needs_review"
+    blocked = "blocked"
+
+
+class FileStatus(StrEnum):
+    ok = "ok"
+    needs_review = "needs_review"
+    blocked = "blocked"
+    rejected = "rejected"
+    failed_technical = "failed_technical"
+    failed_bug = "failed_bug"
+
+
+class ReasonLevel(StrEnum):
+    file = "file"
+    page = "page"
+    check = "check"
+
+
+class RunStatus(StrEnum):
+    completed = "completed"
+    completed_with_issues = "completed_with_issues"
+
+
+class ReasonCode(StrEnum):
+    unknown_folder = "unknown_folder"
+    in_subfolder = "in_subfolder"
+    unsupported_extension = "unsupported_extension"
+    unparsable_name = "unparsable_name"
+    unparsable_version = "unparsable_version"
+    missing_version = "missing_version"
+    type_not_supported = "type_not_supported"
+    unreadable_pdf = "unreadable_pdf"
+    no_pages = "no_pages"
+    no_text = "no_text"
+    pages_failed = "pages_failed"
+    reader_unavailable = "reader_unavailable"
+    store_record_invalid = "store_record_invalid"
+    store_write_failed = "store_write_failed"
+    unexpected_error = "unexpected_error"
+    store_conflict = "store_conflict"
+    page_missing = "page_missing"
+    native_failed = "native_failed"
+    visual_reading_unavailable = "visual_reading_unavailable"
+    family_unknown = "family_unknown"
+    evidence_not_required = "evidence_not_required"
+    duplicate_content = "duplicate_content"
+    model_unavailable = "model_unavailable"
+    model_request_rejected = "model_request_rejected"
+    model_refused = "model_refused"
+    schema_invalid = "schema_invalid"
+    fidelity_check_failed = "fidelity_check_failed"
+    decision_missing = "decision_missing"
+    conversion_required = "conversion_required"
+    unreadable_document = "unreadable_document"
+    unsupported_table_id = "unsupported_table_id"
+    no_decision_section = "no_decision_section"
+    anchors_not_found = "anchors_not_found"
+    decision_blocks_inconsistent = "decision_blocks_inconsistent"
+    edition_mismatch = "edition_mismatch"
+    independent_proof_missing = "independent_proof_missing"
+    message_invalid = "message_invalid"
+    source_unavailable = "source_unavailable"
+    dead_lettered = "dead_lettered"
+    inventory_incomplete = "inventory_incomplete"
+    queue_unavailable = "queue_unavailable"
+
+
+# Le due letture dello strato di testo vengono dallo stesso file: non sono indipendenti.
+INDEPENDENCE_FOR_TEXT_LAYER: dict[EvidenceSource, Independence] = {
+    EvidenceSource.text_layer_pdfium: Independence.same_source,
+    EvidenceSource.text_layer_pdfplumber: Independence.same_source,
+}
+
+
+# --- Base dei contratti ---
+
+
+class Contract(BaseModel):
+    """Base di tutti i contratti: immutabili e senza campi non dichiarati."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class ReasonInfo(Contract):
+    level: ReasonLevel
+    status: FileStatus | None
+    message: str
+    action: str | None
+
+
+class ReasonView(Contract):
+    code: ReasonCode
+    message: str
+    action: str | None
+
+
+# --- Catalogo dei motivi ---
+# Testi da confermare con le catture (confronto riga per riga): qui scritti dalla descrizione.
+
+_R = ReasonCode
+_F, _P, _C = ReasonLevel.file, ReasonLevel.page, ReasonLevel.check
+_REJ = FileStatus.rejected
+_BLK = FileStatus.blocked
+_REVIEW = FileStatus.needs_review
+_TECH = FileStatus.failed_technical
+_BUG = FileStatus.failed_bug
+_RENAME = "Rinominare il file secondo la convenzione e ricaricarlo."
+
+REASONS: dict[ReasonCode, ReasonInfo] = {
+    _R.unknown_folder: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="Il file è in una cartella non prevista.",
+        action="Spostare il file nella cartella del suo tipo e ricaricarlo.",
+    ),
+    _R.in_subfolder: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="Il file è in una sottocartella.",
+        action="Spostare il file direttamente nella cartella del suo tipo.",
+    ),
+    _R.unsupported_extension: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="Formato del file non gestito.",
+        action="Convertire il file in un formato gestito e ricaricarlo.",
+    ),
+    _R.unparsable_name: ReasonInfo(
+        level=_F, status=_REJ, message="Nome del file non interpretabile.", action=_RENAME
+    ),
+    _R.unparsable_version: ReasonInfo(
+        level=_F, status=_REJ, message="Versione nel nome non interpretabile.", action=_RENAME
+    ),
+    _R.missing_version: ReasonInfo(
+        level=_F, status=_REJ, message="Versione mancante nel nome.", action=_RENAME
+    ),
+    _R.type_not_supported: ReasonInfo(
+        level=_F, status=_REJ, message="Tipo di documento non supportato.", action=None
+    ),
+    _R.unreadable_pdf: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="PDF non leggibile.",
+        action="Controllare il file e ricaricarlo.",
+    ),
+    _R.no_pages: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="Il PDF non ha pagine.",
+        action="Controllare il file e ricaricarlo.",
+    ),
+    _R.no_text: ReasonInfo(
+        level=_C,
+        status=_BLK,
+        message="Nessuna pagina ha testo leggibile.",
+        action="Verificare il documento.",
+    ),
+    _R.pages_failed: ReasonInfo(
+        level=_F,
+        status=_BLK,
+        message="Lettura incompleta: alcune pagine non sono state lette.",
+        action="Controllare le pagine indicate.",
+    ),
+    _R.reader_unavailable: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Lettore non disponibile.",
+        action="Riprovare.",
+    ),
+    _R.store_record_invalid: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Il record già salvato non è valido.",
+        action="Segnalare il problema senza sovrascrivere il record.",
+    ),
+    _R.store_write_failed: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Salvataggio del record non riuscito.",
+        action="Riprovare.",
+    ),
+    _R.unexpected_error: ReasonInfo(
+        level=_F,
+        status=_BUG,
+        message="Errore imprevisto.",
+        action="Segnalare il problema.",
+    ),
+    _R.store_conflict: ReasonInfo(
+        level=_F,
+        status=_BUG,
+        message="Esiste già un record diverso con la stessa chiave.",
+        action="Segnalare il problema; il record esistente resta com'è.",
+    ),
+    _R.page_missing: ReasonInfo(level=_P, status=None, message="Pagina mancante.", action=None),
+    _R.native_failed: ReasonInfo(
+        level=_P, status=None, message="Lettura nativa della pagina non riuscita.", action=None
+    ),
+    _R.visual_reading_unavailable: ReasonInfo(
+        level=_P, status=None, message="Lettura visiva non disponibile.", action=None
+    ),
+    _R.family_unknown: ReasonInfo(
+        level=_C,
+        status=None,
+        message="Famiglia non riconosciuta.",
+        action="Verificare a mano.",
+    ),
+    _R.evidence_not_required: ReasonInfo(
+        level=_C, status=None, message="Prova non necessaria.", action=None
+    ),
+    _R.duplicate_content: ReasonInfo(
+        level=_F,
+        status=None,
+        message="Contenuto già registrato con un altro nome.",
+        action=None,
+    ),
+    _R.model_unavailable: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Servizio del modello non disponibile.",
+        action="Riprovare o segnalare.",
+    ),
+    _R.model_request_rejected: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Richiesta al modello rifiutata.",
+        action="Riprovare o segnalare.",
+    ),
+    _R.model_refused: ReasonInfo(
+        level=_P, status=None, message="Il modello ha rifiutato di leggere la pagina.", action=None
+    ),
+    _R.schema_invalid: ReasonInfo(
+        level=_F,
+        status=_BLK,
+        message="Risultato di pagina non valido.",
+        action="Controllare il documento.",
+    ),
+    _R.fidelity_check_failed: ReasonInfo(
+        level=_C,
+        status=None,
+        message="Fedeltà della trascrizione non confermata.",
+        action="Verificare a mano.",
+    ),
+    _R.decision_missing: ReasonInfo(
+        level=_C, status=None, message="Decisione assente.", action="Verificare a mano."
+    ),
+    _R.conversion_required: ReasonInfo(
+        level=_F,
+        status=_REVIEW,
+        message="Formato da convertire.",
+        action="Convertire il file e verificare a mano.",
+    ),
+    _R.unreadable_document: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="Documento non valido.",
+        action="Controllare il file.",
+    ),
+    _R.unsupported_table_id: ReasonInfo(
+        level=_F,
+        status=_REJ,
+        message="Identificativo della tabella non supportato.",
+        action=_RENAME,
+    ),
+    _R.no_decision_section: ReasonInfo(
+        level=_F,
+        status=_REVIEW,
+        message="Sezione Decision assente.",
+        action="Verificare a mano.",
+    ),
+    _R.anchors_not_found: ReasonInfo(
+        level=_C, status=None, message="Ancore non trovate.", action="Verificare a mano."
+    ),
+    _R.decision_blocks_inconsistent: ReasonInfo(
+        level=_C,
+        status=None,
+        message="Blocchi della decisione incoerenti.",
+        action="Verificare a mano.",
+    ),
+    _R.edition_mismatch: ReasonInfo(
+        level=_C, status=None, message="Edizione discordante.", action="Verificare a mano."
+    ),
+    _R.independent_proof_missing: ReasonInfo(
+        level=_C,
+        status=None,
+        message="Manca una prova indipendente.",
+        action="Verificare a mano.",
+    ),
+    _R.message_invalid: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Messaggio non interpretabile.",
+        action="Segnalare il problema.",
+    ),
+    _R.source_unavailable: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Sorgente non leggibile.",
+        action="Verificare la sorgente e riprovare.",
+    ),
+    _R.dead_lettered: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Tentativi esauriti.",
+        action="Segnalare il problema.",
+    ),
+    _R.inventory_incomplete: ReasonInfo(
+        level=_C,
+        status=None,
+        message="Inventario interrotto.",
+        action="Ripetere la riconciliazione; i file non verificati non vanno considerati assenti.",
+    ),
+    _R.queue_unavailable: ReasonInfo(
+        level=_F,
+        status=_TECH,
+        message="Coda non disponibile.",
+        action="Verificare la coda e riprovare.",
+    ),
+}
+
+
+def reason_view(code: ReasonCode) -> ReasonView:
+    """Messaggio e azione di un motivo. Un codice fuori catalogo solleva `KeyError`."""
+    info = REASONS[code]
+    return ReasonView(code=code, message=info.message, action=info.action)
+
+
+# --- Sorgente e identità del documento ---
+
+
+class SourceFile(Contract):
+    key: str
+    data: bytes = Field(repr=False)
+    source_version_id: str | None = None
+    source_etag: str | None = None
+
+
+class SourceRef(Contract):
+    program: Program
+    key: str
+    size_bytes: int = Field(ge=0)
+    sha256: str
+    source_version_id: str | None = None
+    source_etag: str | None = None
+
+
+class VersionRef(Contract):
+    kind: VersionKind
+    label: str
+    ordinal: tuple[int, ...]
+
+
+class DocumentRef(Contract):
+    doc_type: DocType
+    doc_code: str
+    scope: str | None
+    version: VersionRef
+    family: Family | None
+    family_source: FamilySource | None
+    source: SourceRef
+
+    @property
+    def document_key(self) -> str:
+        """`tipo|codice|ambito` (ambito vuoto se manca)."""
+        return f"{self.doc_type}|{self.doc_code}|{self.scope or ''}"
+
+
+class Rejection(Contract):
+    key: str
+    reason: ReasonCode
+    details: dict[str, str] = Field(default_factory=dict)
+
+
+# --- Pagine e testo ---
+
+
+class BBox(Contract):
+    x0: float
+    top: float
+    x1: float
+    bottom: float
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.x0 > self.x1 or self.top > self.bottom:
+            raise ValueError("BBox: servono x0 <= x1 e top <= bottom")
+        return self
+
+
+class TextLine(Contract):
+    text: str
+    bbox: BBox | None
+
+
+class TextSpan(Contract):
+    text: str
+    page_number: int = Field(ge=1)
+    bbox: BBox | None
+
+
+class TableCell(Contract):
+    table_index: int = Field(ge=0)
+    row: int = Field(ge=0)
+    col: int = Field(ge=0)
+    text: str
+    bbox: BBox | None
+
+
+class StepVersion(Contract):
+    name: str
+    version: str
+
+
+class PageProfile(Contract):
+    page_number: int = Field(ge=1)
+    has_text: bool
+    glyph_health: GlyphHealth
+    image_cover: float = Field(ge=0, le=1)
+    vector_text: bool
+    ruled_tables: int = Field(ge=0)
+    rotation: Literal[0, 90, 180, 270]
+    repeated_lines: list[str] = Field(default_factory=list)
+
+
+# --- Seconda metà del file (da PageText in poi): in arrivo con «continua» ---
