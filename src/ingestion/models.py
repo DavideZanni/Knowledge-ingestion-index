@@ -532,4 +532,451 @@ class PageProfile(Contract):
     repeated_lines: list[str] = Field(default_factory=list)
 
 
-# --- Seconda metà del file (da PageText in poi): in arrivo con «continua» ---
+# --- Pagine lette ---
+
+
+class PageText(Contract):
+    page_number: int = Field(ge=1)
+    source: PageSource
+    reader: StepVersion
+    lines: list[TextLine] = Field(default_factory=list)
+    cells: list[TableCell] = Field(default_factory=list)
+    header_footer: list[str] = Field(default_factory=list)
+    deleted_text: list[TextSpan] = Field(default_factory=list)
+    changed_in_issue: list[TextSpan] = Field(default_factory=list)
+    model: str | None = None
+    prompt_version: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        for span in (*self.deleted_text, *self.changed_in_issue):
+            if span.page_number != self.page_number:
+                raise ValueError("PageText: testo di un'altra pagina")
+        if self.source != PageSource.visual and (
+            self.model is not None or self.prompt_version is not None
+        ):
+            raise ValueError("PageText: model e prompt_version solo per la lettura visiva")
+        return self
+
+
+class PageResult(Contract):
+    page_number: int = Field(ge=1)
+    outcome: PageOutcome
+    text: PageText | None
+    reasons: list[ReasonCode] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.outcome in (PageOutcome.failed, PageOutcome.needs_review) and not self.reasons:
+            raise ValueError("PageResult: una pagina fallita o da rivedere ha almeno un motivo")
+        if self.text is not None and self.text.page_number != self.page_number:
+            raise ValueError("PageResult: il testo è di un'altra pagina")
+        return self
+
+
+class PipelineVersion(Contract):
+    reader: StepVersion
+    extractor: StepVersion
+    checks: StepVersion
+    model: str | None = None
+    prompt_version: str | None = None
+
+    def fingerprint(self) -> str:
+        """Impronta corta (12 caratteri) della versione della pipeline."""
+        payload = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+
+
+# --- Estrazioni per tipo ---
+
+MANUAL_TYPES = (DocType.RM, DocType.SPM)
+
+
+class ManualExtraction(Contract):
+    doc_type: DocType
+    pages: list[PageResult]
+    task_codes: list[str]
+    extractor_version: str
+    model: None = None
+    prompt_version: None = None
+
+    @model_validator(mode="after")
+    def _manual_type(self) -> Self:
+        if self.doc_type not in MANUAL_TYPES:
+            raise ValueError("ManualExtraction: tipo non ammesso")
+        return self
+
+
+class CellRef(Contract):
+    table_index: int = Field(ge=0)
+    row: int = Field(ge=0)
+    col: int = Field(ge=0)
+
+
+class RowStatus(StrEnum):
+    ok = "ok"
+    da_rivedere = "da_rivedere"
+    annullata = "annullata"
+
+
+class DrDecision(StrEnum):
+    reject = "reject"
+    accept_as_is = "accept_as_is"
+    repair = "repair"
+
+
+class DrHeader(Contract):
+    engine_model: str | None
+    part: str | None
+    ata: str | None
+    serials: list[str]
+
+
+class DrRecommendation(Contract):
+    serial: str | None
+    serial_original: str | None
+    condition_no: int | None
+    condition_quote: str
+    decision: DrDecision | None
+    decision_source: Literal["keyword", "model", "none"]
+    decision_quote: str | None
+    task_refs: list[str]
+    page: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _decision_source_consistent(self) -> Self:
+        if (self.decision is None) != (self.decision_source == "none"):
+            raise ValueError("DrRecommendation: decisione assente solo con fonte «none»")
+        return self
+
+
+class DrAttachment(Contract):
+    quote: str
+    page: int = Field(ge=1)
+
+
+class DrDoc(Contract):
+    doc_type: Literal[DocType.DR] = DocType.DR
+    pages: list[PageResult]
+    header: DrHeader
+    recommendations: list[DrRecommendation]
+    attachments: list[DrAttachment]
+    extractor_version: str
+    model: str
+    prompt_version: str
+
+
+class ProcedureSection(Contract):
+    title: str | None
+    kind: Literal["section", "warning", "caution", "note"]
+    paragraphs: list[str]
+
+
+class ProcedureTable(Contract):
+    section_index: int = Field(ge=0)
+    rows: list[list[str]]
+
+
+class ProcedureFigure(Contract):
+    index: int = Field(ge=0)
+    format: str
+    size_bytes: int = Field(ge=0)
+    sha256: str
+    after_paragraph: int = Field(ge=0)
+
+
+class ProcedureDoc(Contract):
+    """Le pagine corrispondono alle sezioni e sono attese con testo nativo."""
+
+    doc_type: Literal[DocType.DR_PROC] = DocType.DR_PROC
+    pages: list[PageResult]
+    sections: list[ProcedureSection]
+    tables: list[ProcedureTable]
+    figures: list[ProcedureFigure]
+    extractor_version: str
+    legacy_format: str | None = None
+    legacy_incomplete: bool = False
+
+
+class SpRow(Contract):
+    scheda: str | None
+    trattamento: str | None
+    genx: str | None
+    leap: str | None
+    page: int = Field(ge=1)
+    row_index: int = Field(ge=0)
+    status: RowStatus
+    cells: list[CellRef]
+
+
+def _check_row_counters(owner: Any, statuses: list[RowStatus]) -> None:
+    """I contatori di `owner` devono tornare con gli stati delle righe."""
+    counted = {
+        "ok_count": sum(status == RowStatus.ok for status in statuses),
+        "review_count": sum(status == RowStatus.da_rivedere for status in statuses),
+        "cancelled_count": sum(status == RowStatus.annullata for status in statuses),
+    }
+    for name, value in counted.items():
+        if getattr(owner, name) != value:
+            raise ValueError(f"{type(owner).__name__}: {name} non torna con le righe")
+    if owner.total_count != sum(counted.values()):
+        raise ValueError(f"{type(owner).__name__}: total_count non è la somma dei conteggi")
+
+
+class SpExtraction(Contract):
+    doc_type: Literal[DocType.SP] = DocType.SP
+    table_id: str = Field(min_length=1)
+    edition: str | None
+    edition_content: str | None
+    pages: list[PageResult]
+    rows: list[SpRow]
+    total_count: int = Field(ge=0)
+    ok_count: int = Field(ge=0)
+    review_count: int = Field(ge=0)
+    cancelled_count: int = Field(ge=0)
+    extractor_version: str
+    model: str | None
+    prompt_version: str | None
+
+    @model_validator(mode="after")
+    def _counters(self) -> Self:
+        _check_row_counters(self, [row.status for row in self.rows])
+        return self
+
+
+class TmPlate(Contract):
+    plate: str | None
+    functions: list[str]
+    page: int = Field(ge=1)
+    row_index: int = Field(ge=0)
+    status: RowStatus
+    cells: list[CellRef] = Field(default_factory=list)
+
+
+class TmExtraction(Contract):
+    doc_type: Literal[DocType.TM] = DocType.TM
+    date: str | None
+    pages: list[PageResult]
+    plates: list[TmPlate]
+    total_count: int = Field(ge=0)
+    ok_count: int = Field(ge=0)
+    review_count: int = Field(ge=0)
+    cancelled_count: int = Field(ge=0)
+    extractor_version: str
+    model: str | None
+    prompt_version: str | None
+
+    @model_validator(mode="after")
+    def _counters(self) -> Self:
+        _check_row_counters(self, [plate.status for plate in self.plates])
+        return self
+
+
+class RdrTemplate(StrEnum):
+    old = "old"
+    new = "new"
+    unknown = "unknown"
+
+
+class RdrDetectedType(StrEnum):
+    rdr = "RDR"  # sul PC il codice del tipo previsto (Copilot lo nasconde)
+    other = "other"
+
+
+class RdrSection(StrEnum):
+    decision = "decision"
+    description = "description"
+
+
+class DecisionTextSource(StrEnum):
+    anchors = "anchors"
+    none = "none"
+    human = "human"
+
+
+class RdrSectionPage(Contract):
+    page: int = Field(ge=1)
+    section: RdrSection
+    counter_index: int | None
+    counter_total: int | None
+
+
+class RdrFigure(Contract):
+    page: int = Field(ge=1)
+    index: int = Field(ge=0)
+    bbox: tuple[float, float, float, float]
+    parts: int = Field(ge=0)
+    rendered: bool
+
+
+class RdrExtraction(Contract):
+    doc_type: Literal[DocType.RDR] = DocType.RDR
+    template: RdrTemplate
+    detected_type: RdrDetectedType
+    sections: list[RdrSectionPage]
+    decision_pages: list[int]
+    decision_text: str | None
+    decision_source: DecisionTextSource
+    rdr_no: str | None
+    rdr_base: str | None
+    issue_no: str | None
+    part_no: str | None
+    serial_no: str | None
+    marked: Literal["yes", "no"] | None
+    figures: list[RdrFigure]
+    pages: list[PageResult]
+    extractor_version: str
+    model: str | None
+    prompt_version: str | None
+
+    @model_validator(mode="after")
+    def _decision_source_consistent(self) -> Self:
+        has_text = self.decision_text is not None
+        needs_text = self.decision_source in (DecisionTextSource.anchors, DecisionTextSource.human)
+        if has_text != needs_text:
+            raise ValueError("RdrExtraction: testo della decisione e fonte non coincidono")
+        return self
+
+
+def _extraction_tag(value: Any) -> str:
+    """Etichetta del tipo di estrazione: «manual» per i due tipi di manuale."""
+    doc_type = value.get("doc_type") if isinstance(value, dict) else getattr(value, "doc_type", None)
+    if doc_type in MANUAL_TYPES:
+        return "manual"
+    return str(doc_type)
+
+
+# RN e RI non sono qui: fuori dal perimetro di questo contratto (vedi documents.py).
+Extraction = Annotated[
+    Annotated[ManualExtraction, Tag("manual")]
+    | Annotated[DrDoc, Tag(DocType.DR.value)]
+    | Annotated[ProcedureDoc, Tag(DocType.DR_PROC.value)]
+    | Annotated[SpExtraction, Tag(DocType.SP.value)]
+    | Annotated[TmExtraction, Tag(DocType.TM.value)]
+    | Annotated[RdrExtraction, Tag(DocType.RDR.value)],
+    Discriminator(_extraction_tag),
+]
+
+
+# --- Prove, controlli e record ---
+
+
+class Location(Contract):
+    page: int = Field(ge=1)
+    bbox: BBox | None
+    cell: CellRef | None
+    field_path: str | None
+
+
+class Evidence(Contract):
+    subject: EvidenceSubject
+    value_original: str
+    value_normalized: str
+    status: EvidenceStatus
+    source: EvidenceSource
+    independence: Independence
+    location: Location
+
+
+class CheckResult(Contract):
+    name: str
+    level: CheckLevel
+    reason: ReasonCode | None
+    pages: list[int] = Field(default_factory=list)
+
+
+class ExtractionRecord(Contract):
+    schema_version: Literal["0"] = "0"
+    record_key: str
+    document: DocumentRef
+    pipeline: PipelineVersion
+    extraction: Extraction
+    evidence: list[Evidence]
+    checks: list[CheckResult]
+    status: RecordStatus
+    complete: bool
+    reasons: list[ReasonCode]
+
+
+# --- Esiti del giro ---
+
+
+class FileOutcome(Contract):
+    key: str
+    status: FileStatus
+    sha256: str | None = None
+    document_key: str | None = None
+    version: str | None = None
+    record_key: str | None = None
+    duplicate_of: str | None = None
+    error_type: str | None = None
+    model: str | None = None
+    reasons: list[ReasonCode] = Field(default_factory=list)
+    pages_failed: list[int] = Field(default_factory=list)
+    pages_review: list[int] = Field(default_factory=list)
+    reused: bool = False
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    seconds: float | None = Field(default=None, ge=0)
+
+
+class RunReport(Contract):
+    schema_version: Literal["0"] = "0"
+    run_id: str
+    program: Program
+    started_at: datetime
+    finished_at: datetime
+    pipeline: PipelineVersion | None
+    total_inputs: int = Field(ge=0)
+    counts: dict[FileStatus, int]
+    files: list[FileOutcome]
+    status: RunStatus
+
+
+# --- Errori ---
+
+
+class UnreadableDocument(Exception):
+    pass
+
+
+class ReaderTemporaryError(Exception):
+    pass
+
+
+class PageReadError(Exception):
+    pass
+
+
+class StoreConflictError(Exception):
+    pass
+
+
+class StoreRecordInvalidError(Exception):
+    pass
+
+
+class ReportInvariantError(Exception):
+    pass
+
+
+# --- Protocolli dei lettori ---
+
+
+class ReaderSession(Protocol):
+    page_count: int
+
+    def analyze_pages(self) -> list[PageProfile]: ...
+
+    def read_native(self, page_number: int) -> PageText: ...
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, *exc: object) -> None: ...
+
+
+class DocumentReader(Protocol):
+    name: str
+    version: str
+
+    def open(self, data: bytes) -> ReaderSession: ...
