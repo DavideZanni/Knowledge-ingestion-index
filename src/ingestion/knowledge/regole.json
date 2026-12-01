@@ -1,0 +1,6 @@
+{
+  "codice_task": "\\d{2}-\\d{2}-\\d{2}-\\d{3}-\\d{3}",
+  "riga_sommario": "(?:\\.\\s*){4,}\\d+\\s*$",
+  "avviso_righe": 400,
+  "codice_documento": "LEAP-[0-9A-Z]{2,4}-[0-9A-Z]{2}-[0-9A-Z]{2}-[0-9A-Z]{2,4}-[0-9A-Z]{2}[A-Z]{1,3}-[0-9A-Z]{3}[A-Z]-[A-Z]"
+}

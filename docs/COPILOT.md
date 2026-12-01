@@ -9,78 +9,70 @@ Cosa fare sul PC, un passo alla volta, con i comandi pronti. Dopo ogni blocco: *
 | **Claude** | scrive il codice qui, legge le catture, dice il passo dopo |
 | **Copilot** | sempre in **Ask**: legge e descrive, **non cambia il codice** |
 
+I blocchi si lanciano nel terminale di VS Code (PowerShell 7), nella cartella `ingestion_v2` del
+progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo codice qui.
+
 ---
 
 ## 1. Copiare qui ingestion e indice
 
-Claude ricopia il progetto knowledge-index del PC in questo repository privato, il più fedele e veloce possibile:
+Elenco dei file: fatto (1-12, 346 file).
 
-- **indice:** Claude parte dal tuo `knowledge-index` personale; fotografi solo le differenze;
-- **ingestion:** dalle tue catture dello schermo, file per file;
-- **file molto lunghi** (decide Claude dopo l'elenco): bastano la mappa di Copilot e le catture
-  delle parti importanti, e Claude li riscrive con lo stesso comportamento.
+**Cosa si copia, e cosa no.**
 
-Serve il permesso del responsabile per copiare questo codice qui. I blocchi si lanciano nel
-terminale di VS Code (PowerShell 7), nella cartella del progetto knowledge-index sul PC (0 $).
+| Parte | Righe circa | Come |
+|---|---|---|
+| `src/ingestion/` (la pipeline) | 13.800 | catture, a lotti (sotto) |
+| `src/ingestion/knowledge/` (l'indice) | 2.400 | già qui dal tuo `knowledge-index`: catture solo delle righe diverse |
+| `prompts/`, `pyproject.toml`, `Dockerfile`, `.dockerignore`, `README.md` | 500 | catture, nei lotti |
+| `tests/` | molte | **no**: Claude scrive test nuovi sul codice copiato; più avanti, se serve, le catture di `tests/fakes/` |
+| `eval/`, `metodo/`, `docs/`, notebook | molte | **no**: esperimenti, decisioni e permessi AWS con valori veri; non servono alla pipeline |
+| `uv.lock` | | **no**: Claude lo rifà da `pyproject.toml` |
 
-**Passo 1 · Elenco dei file.**
+Con 70-80 righe a cattura sono circa 200 catture. Si fanno a lotti: mandi un lotto, Claude lo
+scrive e lo salva, tu passi al lotto dopo senza aspettare.
+
+**Come fare le catture (veloce).**
+
+- `Win+Shift+S`, non il telefono; puoi incollarne tante in un messaggio.
+- VS Code a tutto schermo, `Ctrl+K Z` (modalità zen), minimappa spenta, a capo automatico spento
+  (`Alt+Z`), numeri di riga accesi.
+- `Ctrl+-` finché leggi ancora bene: 70-80 righe per cattura.
+- Il nome del file visibile nella prima cattura di ogni file; tra una cattura e l'altra ripeti
+  2-3 righe.
+- Le righe con valori veri (bucket, account, ARN, host, codici dei manuali, nomi di persone)
+  puoi lasciarle: Claude scrive `VALORE_SUL_PC` e non le ripete mai.
+
+**I lotti, in ordine.**
+
+| Lotto | File (tutti in `src/ingestion/`, se non detto) | Righe |
+|---|---|---|
+| 1 · Base | `pyproject.toml` e `Dockerfile` e `.dockerignore` (nella cartella `ingestion_v2`), `README.md`, `config.py`, `source.py`, `store.py`, `runtime.py`, `identify.py` | 540 |
+| 2 · Modelli | `models.py` | 1.035 |
+| 3 · AWS, modello, prompt | `aws_adapters.py`, `llm.py`, `notify.py`, `notify_sns.py`, tutta `prompts/` (dentro `src/ingestion/`) e tutta `prompts/` della cartella `ingestion_v2` (dr, rdr, repair) | 1.360 |
+| 4 · Lettori | tutta `readers/` | 1.870 |
+| 5 · Documenti | `documents.py`, `document_markdown.py` | 930 |
+| 6 · Estrattori (1) | `extractors/README.md`, `adapters.py`, `manual.py`, `tm.py`, `sp.py`, `dr.py` | 1.520 |
+| 7 · Estrattori (2) | `extractors/rdr.py`, `repair.py`, `repair_completeness.py`, `repair_reader.py`, `repair_verify.py` | 1.790 |
+| 8 · Verifica | tutta `verify/` | 820 |
+| 9 · Pubblicazione | tutta `publish/` | 2.270 |
+| 10 · Giro completo | `pipeline.py`, `batch.py`, `cli.py`, `report.py`, `report_page.py` | 2.020 |
+| 11 · Indice | dopo il confronto: solo le righe `DIVERSO` di `knowledge/`, più `knowledge/README.md`, `report.py`, `run.py` | |
+| 12 · README | `README.md` della cartella `ingestion_v2` | 116 |
+
+- **Mandami:** le catture di un lotto, scrivendo «lotto N» e il nome di ogni file.
+
+**Confronto riga per riga** (dopo il lotto 10, e alla fine). Scarica questo repository in una
+cartella fuori dal progetto: la prima volta
+`git clone https://github.com/DavideZanni/Knowledge-ingestion-index C:\copie\Knowledge-ingestion-index`
+(git ti chiede di entrare con il tuo GitHub), le volte dopo
+`git -C C:\copie\Knowledge-ingestion-index pull`. Poi, dalla cartella `ingestion_v2`:
 
 ```powershell
-$f = @(git ls-files | Where-Object { $_ -notmatch '^(data|runs)/' }); $f | ForEach-Object { "{0,6}  {1}" -f @(Get-Content -LiteralPath $_ -ErrorAction SilentlyContinue).Count, $_ }; "file: $($f.Count)"
-```
-
-- **Deve uscire:** una riga per file (righe e percorso), poi `file: N`.
-- **Mandami:** la foto dell'elenco (se è lungo, più foto).
-
-**Passo 2 · La mappa del progetto (Copilot su Ask).** Apri il progetto, Copilot su **Ask**,
-incolla:
-
-```text
-Rispondi solo leggendo il codice, senza modificare niente e senza leggere data/.
-Non scrivere valori veri: niente nomi di bucket, account, host, chiavi, codici di manuali,
-numeri di serie, nomi di persone o dell'azienda. Al loro posto scrivi <VALORE>.
-Non copiare codice: descrivi.
-
-Fammi la mappa di questo progetto (ingestion e indice):
-1. Il flusso dall'inizio alla fine: da dove partono i documenti, i passi in ordine, dove
-   finisce il risultato. Un passo per riga, con il file e la funzione che lo fa.
-2. Per ogni file .py: a cosa serve (una riga), le classi e le funzioni pubbliche con i loro
-   parametri e cosa restituiscono.
-3. I punti di ingresso: comandi, script, main, e con quali opzioni.
-4. Le impostazioni: quali file e variabili d'ambiente legge, con i nomi (senza valori).
-5. I servizi esterni: S3, modelli, altro; quale file li chiama e con quali operazioni.
-6. I file che scrive: nome, formato e i campi principali (nomi dei campi, senza valori).
-7. Le dipendenze di pyproject.toml e come si lanciano i test.
-```
-
-- **Deve uscire:** la mappa in sette parti.
-- **Mandami:** le catture della risposta. Claude prepara il repository privato con le stesse
-  cartelle, ci mette l'indice preso da `knowledge-index` e ti dice l'ordine delle catture.
-
-**Passo 3 · Confronto riga per riga.** Scarica il repository privato in una cartella fuori dal
-progetto: la prima volta `git clone https://github.com/DavideZanni/Knowledge-ingestion-index C:\copie\Knowledge-ingestion-index`
-(git ti chiede di entrare con il tuo GitHub), le volte dopo `git -C C:\copie\Knowledge-ingestion-index pull`.
-Poi, dalla cartella del progetto:
-
-```powershell
-$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files | Where-Object { $_ -notmatch '^(data|runs)/' } | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
+$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files src prompts tests/knowledge/esempio pyproject.toml Dockerfile .dockerignore README.md | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
 ```
 
 - **Deve uscire:** righe `MANCA` e `DIVERSO` (solo percorsi e numeri di riga, mai il testo),
-  poi `confronto finito`.
-- **Mandami:** la foto delle righe `MANCA` e `DIVERSO`.
-
-**Passo 4 · Le catture**, solo dei file `MANCA` e delle righe `DIVERSO`, nell'ordine che dice
-Claude. Poi di nuovo il passo 3, finché resta solo `confronto finito` (oppure `DIVERSO` solo
-dove c'è `VALORE_SUL_PC`).
-
-Per andare veloce:
-
-- cattura dello schermo (`Win+Shift+S`), non foto col telefono; puoi incollarne tante in un
-  messaggio;
-- VS Code a tutto schermo, `Ctrl+K Z` (modalità zen), minimappa spenta, a capo automatico
-  spento (`Alt+Z`), numeri di riga accesi;
-- `Ctrl+-` finché leggi ancora bene: 60-80 righe per cattura vanno bene;
-- il percorso del file visibile nella prima cattura; tra una cattura e l'altra ripeti 2-3
-  righe;
-- le righe con valori veri puoi lasciarle: Claude scrive `VALORE_SUL_PC` e non le ripete mai.
+  poi `confronto finito`. Alla fine: solo `confronto finito`, oppure `DIVERSO` solo dove c'è
+  `VALORE_SUL_PC`.
+- **Mandami:** la foto delle righe `MANCA` e `DIVERSO`. Claude dice quali righe fotografare.

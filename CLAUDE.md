@@ -9,8 +9,14 @@ indice (progetto knowledge-index), per pulirlo e migliorarlo come la Cycle Valid
 - La copia è fedele riga per riga. I valori veri (bucket, account, host, chiavi, codici di manuali,
   numeri di serie, nomi di persone e dell'azienda) non si scrivono mai: al loro posto
   `VALORE_SUL_PC`. Anche se il repository è privato.
-- La parte dell'indice parte dal repository personale `knowledge-index` (l'utente lo cancella
-  quando la copia è completa); l'ingestion arriva dalle catture e dalla mappa di Copilot.
+- Sul PC il progetto è la cartella `ingestion_v2` dentro il repository aziendale (346 file il
+  1-12). Qui si copiano `src/ingestion/`, `prompts/`, `pyproject.toml`, `Dockerfile`,
+  `.dockerignore`, `README.md`, con gli stessi percorsi; non `tests/` (Claude scrive test nuovi),
+  `eval/`, `metodo/`, `docs/`, il notebook, `uv.lock` (si rifà). Lotti e confronto in
+  `docs/COPILOT.md`.
+- `src/ingestion/knowledge/` parte dal repository personale `knowledge-index` (import
+  `knowledge_index.` → `ingestion.knowledge.`); sul PC è diverso, si sistema con il confronto.
+  L'utente cancella `knowledge-index` quando la copia è completa.
 - Mai chiedere né guardare documenti, output dell'ingestion, `report.md`, transcript. Nelle
   catture possono comparire valori veri: non si ripetono.
 - Si scrive in italiano, in modo molto semplice. Le cose da fare per l'utente si scrivono in
