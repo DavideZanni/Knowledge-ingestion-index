@@ -47,9 +47,8 @@ _TEMPORARY: dict[str, frozenset[str]] = {
 }
 # Errori che non si ripetono.
 _PERMANENT: dict[str, frozenset[str]] = {
-    "invalid_request": frozenset({"ValidationException", "ModelErrorException"}),
-    "access_denied": frozenset({"AccessDeniedException", "UnrecognizedClientException"}),
-    "not_found": frozenset({"ResourceNotFoundException"}),
+    "invalid_request": frozenset({"ValidationException", "ResourceNotFoundException"}),
+    "access_denied": frozenset({"AccessDeniedException"}),
 }
 # Motivi di fine che vogliono dire rifiuto, filtro dei contenuti o guardrail.
 _REFUSAL_STOPS = frozenset({"refusal", "content_filtered", "guardrail_intervened"})
@@ -59,11 +58,12 @@ _KNOWN_NAMES = frozenset().union(*_TEMPORARY.values(), *_PERMANENT.values())
 _TOOL_NAME = "emit_result"
 _TOOL_INSTRUCTION = "Answer only by calling the tool " + _TOOL_NAME + " with a valid input."
 _SCHEMA_RETRY_TEXT = (
-    "Il risultato precedente non rispetta lo schema. Chiama di nuovo lo strumento "
-    f"{_TOOL_NAME} con un risultato valido."
+    "The previous answer did not match the required schema. Call the tool "
+    + _TOOL_NAME
+    + " again with a valid input."
 )
 _GEN55 = ("VALORE_SUL_PC", "VALORE_SUL_PC_2")  # coppia di identificatori di modelli
-_QUIET_LOGGERS = ("botocore", "boto3", "urllib3", "s3transfer")
+_QUIET_LOGGERS = ("botocore", "boto3", "urllib3")
 
 # Variabile d'ambiente → campo di `ModelSettings`.
 _ENV: dict[str, str] = {
@@ -115,7 +115,7 @@ class ModelTemporaryError(Exception):
     """Errore che si può ripetere (limite di richieste, timeout, server)."""
 
     def __init__(self, kind: str, calls: int) -> None:
-        super().__init__(f"errore temporaneo del modello: {kind}")
+        super().__init__(f"model_temporary:{kind}")
         self.kind = kind
         self.calls = calls
 
@@ -124,7 +124,7 @@ class ModelPermanentError(Exception):
     """Errore che non si ripete (richiesta non valida, accesso negato, risorsa assente)."""
 
     def __init__(self, kind: str, calls: int) -> None:
-        super().__init__(f"errore permanente del modello: {kind}")
+        super().__init__(f"model_permanent:{kind}")
         self.kind = kind
         self.calls = calls
 
@@ -133,7 +133,7 @@ class ModelSchemaError(Exception):
     """La risposta non rispetta lo schema anche dopo i nuovi tentativi."""
 
     def __init__(self, calls: int, errors: list[dict[str, str]]) -> None:
-        super().__init__("risposta del modello fuori schema")
+        super().__init__("model_schema_invalid")
         self.calls = calls
         self.errors = errors
 

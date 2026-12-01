@@ -210,7 +210,7 @@ _BLK = FileStatus.blocked
 _REVIEW = FileStatus.needs_review
 _TECH = FileStatus.failed_technical
 _BUG = FileStatus.failed_bug
-_RENAME = "Rinominare il file secondo la convenzione e ricaricarlo."
+_RENAME = "Rinomina il file secondo la convenzione e ricaricalo nella cartella giusta."  # fine da confermare
 
 REASONS: dict[ReasonCode, ReasonInfo] = {
     _R.unknown_folder: ReasonInfo(
@@ -247,7 +247,7 @@ REASONS: dict[ReasonCode, ReasonInfo] = {
         level=_F,
         status=_REJ,
         message="PDF non leggibile.",
-        action="Controllare il file e ricaricarlo.",
+        action="Controlla il file all'origine e ricaricane una copia integra.",
     ),
     _R.no_pages: ReasonInfo(
         level=_F,
@@ -557,8 +557,8 @@ class PageText(Contract):
 class PageResult(Contract):
     page_number: int = Field(ge=1)
     outcome: PageOutcome
-    text: PageText | None
     reasons: list[ReasonCode] = Field(default_factory=list)
+    text: PageText | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -576,6 +576,7 @@ class PipelineVersion(Contract):
     model: str | None = None
     prompt_version: str | None = None
 
+    @property
     def fingerprint(self) -> str:
         """Impronta corta (12 caratteri) della versione della pipeline."""
         payload = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
@@ -590,15 +591,15 @@ MANUAL_TYPES = (DocType.RM, DocType.SPM)
 class ManualExtraction(Contract):
     doc_type: DocType
     pages: list[PageResult]
-    task_codes: list[str]
-    extractor_version: str
+    task_codes: dict[str, list[int]]
+    extractor: StepVersion
     model: None = None
     prompt_version: None = None
 
     @model_validator(mode="after")
     def _manual_type(self) -> Self:
         if self.doc_type not in MANUAL_TYPES:
-            raise ValueError("ManualExtraction: tipo non ammesso")
+            raise ValueError("ManualExtraction is only for SPM and RM")
         return self
 
 
@@ -610,7 +611,7 @@ class CellRef(Contract):
 
 class RowStatus(StrEnum):
     ok = "ok"
-    da_rivedere = "da_rivedere"
+    needs_review = "needs_review"
     annullata = "annullata"
 
 
@@ -641,7 +642,7 @@ class DrRecommendation(Contract):
     @model_validator(mode="after")
     def _decision_source_consistent(self) -> Self:
         if (self.decision is None) != (self.decision_source == "none"):
-            raise ValueError("DrRecommendation: decisione assente solo con fonte «none»")
+            raise ValueError("decision is None exactly when decision_source is none")
         return self
 
 
@@ -708,7 +709,7 @@ def _check_row_counters(owner: Any, statuses: list[RowStatus]) -> None:
     """I contatori di `owner` devono tornare con gli stati delle righe."""
     counted = {
         "ok_count": sum(status == RowStatus.ok for status in statuses),
-        "review_count": sum(status == RowStatus.da_rivedere for status in statuses),
+        "review_count": sum(status == RowStatus.needs_review for status in statuses),
         "cancelled_count": sum(status == RowStatus.annullata for status in statuses),
     }
     for name, value in counted.items():

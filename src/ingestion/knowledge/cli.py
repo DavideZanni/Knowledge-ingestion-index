@@ -142,7 +142,7 @@ def _pubblica(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="knowledge-index", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="python -m ingestion.knowledge.cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="comando", required=True)
 
     def common(sub: argparse.ArgumentParser) -> None:

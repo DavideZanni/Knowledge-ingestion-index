@@ -30,6 +30,7 @@ class ManualDoc:
 class TagRow:
     tag: str
     function: str | None = None
+    needs_review: bool = False
 
 
 @dataclass(frozen=True)

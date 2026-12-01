@@ -24,8 +24,8 @@ from ingestion.models import (
 )
 
 # Prefisso del tipo nel nome del file → tipo interno (5 voci; da confermare col confronto).
-KNOWN_TYPES: dict[str, DocType] = {
-    "RM": DocType.RM,
+KNOWN_TYPES = {
+    "MANUAL": DocType.RM,
     "SPM": DocType.SPM,
     "DR": DocType.DR,
     "SP": DocType.SP,
@@ -39,25 +39,19 @@ MALFORMED_VERSION_RE = re.compile(r"(?i)ch.*|rev\d+|\d{8}|ed_?\d+")
 
 # Le due coppie di qualificatori ammesse per le procedure in Word (una ha un errore di
 # ortografia noto, tenuto apposta). Valori sul PC.
-PROCEDURE_LABELS: frozenset[tuple[str, str]] = frozenset(
+PROCEDURE_LABELS = frozenset(
     {("VALORE_SUL_PC", "VALORE_SUL_PC"), ("VALORE_SUL_PC_2", "VALORE_SUL_PC_2")}
 )
-_FINAL = "final"
-_WORD = frozenset({".doc", ".docx"})
-_EXTENSIONS = frozenset({".pdf"}) | _WORD  # da confermare col confronto
+_EXTENSIONS = frozenset({".pdf", ".doc", ".docx"})  # da confermare col confronto
 _WORD_TYPE = DocType.DR  # l'unico tipo che può essere in Word (Copilot lo nasconde)
 _TM_CODE = "VALORE_SUL_PC"  # codice interno fisso delle targhe
 
 
 def dr_qualifiers_valid(qualifiers: list[str], suffix: str) -> bool:
-    """Nessun qualificatore o solo «Final»; per un Word, una coppia ammessa."""
-    lowered = [item.casefold() for item in qualifiers]
-    if not lowered or lowered == [_FINAL]:
+    """Nessun qualificatore o solo «Final»; per un Word, anche una coppia ammessa."""
+    if suffix in (".doc", ".docx") and tuple(qualifiers) in PROCEDURE_LABELS:
         return True
-    if suffix not in _WORD or len(lowered) != 2:
-        return False
-    allowed = {(a.casefold(), b.casefold()) for a, b in PROCEDURE_LABELS}
-    return (lowered[0], lowered[1]) in allowed
+    return all(item == "Final" for item in qualifiers)
 
 
 def identify(
@@ -88,7 +82,7 @@ def identify(
         return reject(ReasonCode.unparsable_name)
     if doc_type not in settings.doc_types:
         return reject(ReasonCode.type_not_supported)
-    if suffix in _WORD and doc_type != _WORD_TYPE:
+    if suffix in (".doc", ".docx") and doc_type != _WORD_TYPE:
         return reject(ReasonCode.unsupported_extension)
 
     source = SourceRef(

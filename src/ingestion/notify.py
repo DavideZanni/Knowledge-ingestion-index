@@ -4,8 +4,6 @@ Il modulo non usa la rete: l'invio vero lo fa un'implementazione separata (`noti
 `FakeNotifier` tiene gli invii in memoria o simula un errore, per i test.
 """
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Protocol, Self
 
@@ -14,7 +12,6 @@ from ingestion.report_page import PublicationReport, counts_line, report_title, 
 
 MAX_ROWS = 20  # righe di file al massimo nell'avviso
 TOPIC_ENV = "INGESTION_NOTIFY_TOPIC_REF"  # nome della variabile, non il destinatario
-_TITLE_SEPARATOR = " — "  # da confermare col confronto
 
 
 class Notification(Contract):
@@ -68,9 +65,7 @@ def photo_line(report: PublicationReport) -> str | None:
 
 
 def build_notification(report: PublicationReport, report_key: str) -> Notification:
-    title = report_title(report)
-    parts = title.split(_TITLE_SEPARATOR)
-    subject = f"{parts[0]}{_TITLE_SEPARATOR}{parts[-1]}" if len(parts) > 1 else title
+    subject = report_title(report).split("\n")[0]  # da confermare col confronto
     lines = [counts_line(report)]
     photo = photo_line(report)
     if photo is not None:
@@ -78,10 +73,17 @@ def build_notification(report: PublicationReport, report_key: str) -> Notificati
     if report.program != Program.ej200:
         not_ok = [row for row in report.files if row.status != FileStatus.ok]
         for row in not_ok[:MAX_ROWS]:
-            reason = ", ".join(row_reasons(row)) or row.error_type or ""
-            lines.append(f"- {row.key}: {row.status} {reason}".rstrip())
+            reasons = row_reasons(row)
+            if reasons:
+                detail = " · ".join(reasons)
+            elif row.error_type:
+                detail = "errore di tipo " + row.error_type
+            else:
+                detail = ""
+            lines.append(f"- {row.key}: {row.status} {detail}")
         if len(not_ok) > MAX_ROWS:
-            lines.append(f"... e altri {len(not_ok) - MAX_ROWS} file non elencati")
+            lines.append(f"e altri {len(not_ok) - MAX_ROWS}")
+    lines.append("")
     lines.append(f"Report: {report_key}")
     return Notification(subject=subject, body="\n".join(lines), report_key=report_key)
 

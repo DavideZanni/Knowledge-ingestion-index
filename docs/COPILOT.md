@@ -18,7 +18,7 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), clone in
 `C:\copie\Knowledge-ingestion-index`; dalle descrizioni `models.py` (i nomi di molti campi sono
-indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`, `source.py`; `knowledge/` ripartita dalla versione del 17-11 di `knowledge-index` (la più vicina a quella del PC).
+indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`, `source.py`, `store.py`; `knowledge/` ripartita dalla versione del 17-11 di `knowledge-index` (la più vicina a quella del PC).
 
 1. **Aggiungere la copia a VS Code** (una volta sola). Nel terminale:
 
@@ -54,12 +54,17 @@ indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py`, `source.py
 
    - **Deve uscire:** `== DIVERSO <file>` con tutte le differenze e i testi interi.
    - **Mandami:** le catture di tutto il file `file.txt`.
-4. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**,
-   `Stesso schema in 6 punti per src/ingestion/store.py`, poi `config.py`, poi `runtime.py`.
-   Sempre un file per nome: «procedi» fa scegliere a Copilot e può saltare file.
+4. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**, un messaggio per file:
+   `Stesso schema in 6 punti per src/ingestion/config.py`, poi `runtime.py`, poi
+   `knowledge/ingestion.py`, `knowledge/build.py`, `knowledge/entries.py` (sul PC sono
+   cambiati rispetto a `knowledge-index`: hanno `_needs_review`, `read_ingestion_records`,
+   `_review_tag`). Sempre un file per nome: «procedi» fa scegliere a Copilot.
    - **Mandami:** le catture, con il nome del file.
-5. **Quando un file resta `DIVERSO` e non basta** (Claude lo dice): confronto con Copilot (1.3)
-   solo per quel file.
+5. **Confronto con Copilot (1.3) per `notify.py`**: la funzione `build_notification` ha
+   testi e `if` che dalla struttura non si capiscono. Una chat nuova, il prompt di 1.3 con
+   `NOME_FILE` = `notify.py`.
+   - **Deve uscire:** l'elenco delle differenze, oppure `UGUALE`.
+   - **Mandami:** le catture della risposta.
 
 ---
 
@@ -125,7 +130,7 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 | Gruppo | File (in `src/ingestion/`) | Righe |
 |---|---|---|
 | ✅ | `models.py` (fatto il 1-12) | 1.035 |
-| 1 | `store.py`, `config.py`, `runtime.py` (`notify.py`, `aws_adapters.py`, `identify.py`, `source.py` ✅) | 290 |
+| 1 | `config.py`, `runtime.py` (`notify.py`, `aws_adapters.py`, `identify.py`, `source.py`, `store.py` ✅) | 290 |
 | 2 | `llm.py` | 730 |
 | 3 | `readers/`: `cross_check.py`, `doc.py`, `docx.py`, `pdf.py`, `visual.py`, `visual_pdf.py` | 1.850 |
 | 4 | `document_markdown.py`, `documents.py` | 930 |
