@@ -31,23 +31,26 @@ indovinati), `notify.py`, `aws_adapters.py`, `identify.py`.
    - **Deve uscire:** nell'Explorer (`Ctrl+Shift+E`) due cartelle: il progetto aziendale e
      `KNOWLEDGE-INGESTION-INDEX`.
    - **Mandami:** la foto dell'Explorer.
-2. **Prendere l'ultima copia** (ogni volta che Claude dice «salvato»). Nel terminale:
+2. **Controllo automatico di tutto** (ogni volta che Claude dice «salvato»). Nel terminale,
+   dalla cartella `ingestion_v2`:
 
    ```powershell
-   git -C C:\copie\Knowledge-ingestion-index pull
+   $env:PYTHONUTF8 = 1; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $c = "C:\copie\Knowledge-ingestion-index"; git -C $c pull -q; $v = @(); if (Test-Path C:\copie\valori.txt) { $v = @("C:\copie\valori.txt") }; .\.venv\Scripts\python.exe -B "$c\tools\confronta.py" . $c @v *> C:\copie\confronto.txt; code C:\copie\confronto.txt
    ```
 
-   - **Deve uscire:** `Fast-forward` con i file nuovi, oppure `Already up to date`.
+   Prende l'ultima copia e confronta **tutti** i file con l'originale, senza cambiare niente
+   (1.4). Il risultato si apre in VS Code (`C:\copie\confronto.txt`, fuori dalle cartelle
+   git).
+   - **Deve uscire:** blocchi `== DIVERSO <file>` con le differenze, `== MANCANO nella copia`,
+     e in fondo `CONFRONTO: uguali N, diversi N, mancanti N`.
+   - **Mandami:** le catture di `confronto.txt` (blocchi `DIVERSO` e riga finale; la lista
+     `MANCANO` basta una volta).
 3. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**, scrivi
    `Stesso schema in 6 punti per src/ingestion/source.py`, poi `store.py`, poi `config.py`.
    Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
    - **Mandami:** le catture, con il nome del file.
-4. **Confronto di `models.py` (1.3):** dopo i passi 1 e 2, in una chat **nuova** su **Ask**, il
-   prompt di 1.3 con `NOME_FILE` = `models.py`; se si ferma, «continua».
-   - **Deve uscire:** le differenze (nomi dei campi, valori delle enumerazioni, testi di
-     `REASONS`), oppure `UGUALE`.
-   - **Mandami:** le catture. Claude corregge, tu rifai il passo 2 e il confronto, fino a
-     `UGUALE`.
+4. **Quando un file resta `DIVERSO` e non basta** (Claude lo dice): confronto con Copilot (1.3)
+   solo per quel file.
 
 ---
 
@@ -166,14 +169,17 @@ Se il comportamento è uguale scrivi solo: UGUALE.
 - **Mandami:** le catture della risposta. Claude corregge, tu rifai `pull` e il confronto,
   finché esce `UGUALE`.
 
-### 1.4 Confronto riga per riga (catture e indice)
+### 1.4 Controllo automatico (`tools/confronta.py`)
 
-Per i file del modo A e per `knowledge/`, dalla cartella `ingestion_v2`:
+È il passo 2 della sezione 0. Lo script sta in questo repository e usa solo Python: legge i due
+progetti e non scrive niente, salvo `C:\copie\confronto.txt`.
 
-```powershell
-$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files pyproject.toml Dockerfile .dockerignore prompts src/ingestion/prompts src/ingestion/knowledge tests/knowledge/esempio src/ingestion/config.py src/ingestion/source.py src/ingestion/store.py src/ingestion/runtime.py src/ingestion/notify_sns.py "src/ingestion/*README.md" | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
-```
-
-- **Deve uscire:** righe `MANCA` e `DIVERSO` (solo percorsi e numeri di riga, mai il testo),
-  poi `confronto finito`. Alla fine `DIVERSO` solo dove c'è `VALORE_SUL_PC`.
-- **Mandami:** la foto delle righe `MANCA` e `DIVERSO`. Claude dice quali righe fotografare.
+- **File `.py`:** confronta la struttura (la copia è riscritta, le righe non possono
+  coincidere): import, costanti, classi con basi e campi, funzioni con argomenti e default, e
+  dentro ogni funzione letterali, chiamate, errori sollevati e catturati, quanti `if`, cicli,
+  `try` e `return`. Un `if` saltato si vede come `if 5 contro 4`.
+- **Altri file** (prompt, `pyproject.toml`, Markdown): righe uguali o no, solo i numeri.
+- **Valori veri:** un letterale con 6 o più cifre diventa `<VALORE>`; i valori al posto dei quali
+  la copia ha `VALORE_SUL_PC` non si mostrano. Per nascondere anche altri valori (bucket,
+  codici): un file `C:\copie\valori.txt` con una parola per riga, solo sul PC; il blocco lo usa
+  da solo se c'è.
