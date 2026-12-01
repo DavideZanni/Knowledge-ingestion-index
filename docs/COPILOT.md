@@ -16,22 +16,38 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 ## 0. Adesso, in ordine
 
-Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), `models.py` (dalla descrizione:
-i nomi di molti campi sono indovinati), `notify.py`, `aws_adapters.py`.
+Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), clone in
+`C:\copie\Knowledge-ingestion-index`; dalle descrizioni `models.py` (i nomi di molti campi sono
+indovinati), `notify.py`, `aws_adapters.py`, `identify.py`.
 
-1. **Descrizioni (1.2):** nella stessa chat scrivi
-   `Stesso schema in 6 punti per src/ingestion/identify.py`, poi `source.py` e `store.py`
-   (servono ad `aws_adapters.py`). Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
+1. **Aggiungere la copia a VS Code** (una volta sola). Nel terminale:
+
+   ```powershell
+   code --add C:\copie\Knowledge-ingestion-index
+   ```
+
+   Se chiede se ti fidi degli autori: **Yes, I trust the authors**. Alla chiusura di VS Code:
+   **Save** l'area di lavoro.
+   - **Deve uscire:** nell'Explorer (`Ctrl+Shift+E`) due cartelle: il progetto aziendale e
+     `KNOWLEDGE-INGESTION-INDEX`.
+   - **Mandami:** la foto dell'Explorer.
+2. **Prendere l'ultima copia** (ogni volta che Claude dice «salvato»). Nel terminale:
+
+   ```powershell
+   git -C C:\copie\Knowledge-ingestion-index pull
+   ```
+
+   - **Deve uscire:** `Fast-forward` con i file nuovi, oppure `Already up to date`.
+3. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**, scrivi
+   `Stesso schema in 6 punti per src/ingestion/source.py`, poi `store.py`, poi `config.py`.
+   Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
    - **Mandami:** le catture, con il nome del file.
-2. **La prima volta del confronto (1.3):** `git clone` e **Add Folder to Workspace**.
-   - **Deve uscire:** la cartella `Knowledge-ingestion-index` nell'Explorer, accanto al
-     progetto.
-3. **Confronto di `models.py` (1.3)**, in una chat nuova su **Ask**; se è lunga, «continua».
+4. **Confronto di `models.py` (1.3):** dopo i passi 1 e 2, in una chat **nuova** su **Ask**, il
+   prompt di 1.3 con `NOME_FILE` = `models.py`; se si ferma, «continua».
    - **Deve uscire:** le differenze (nomi dei campi, valori delle enumerazioni, testi di
      `REASONS`), oppure `UGUALE`.
-   - **Mandami:** le catture. Claude corregge, tu `pull` e di nuovo il confronto, fino a
+   - **Mandami:** le catture. Claude corregge, tu rifai il passo 2 e il confronto, fino a
      `UGUALE`.
-4. **Confronto di `notify.py` (1.3)**, dopo il gruppo 9 (usa `report_page.py`).
 
 ---
 
@@ -97,7 +113,7 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 | Gruppo | File (in `src/ingestion/`) | Righe |
 |---|---|---|
 | ✅ | `models.py` (fatto il 1-12) | 1.035 |
-| 1 | `identify.py`, `source.py`, `store.py` (`notify.py`, `aws_adapters.py` ✅) | 330 |
+| 1 | `source.py`, `store.py`, `config.py` (`notify.py`, `aws_adapters.py`, `identify.py` ✅) | 260 |
 | 2 | `llm.py` | 730 |
 | 3 | `readers/`: `cross_check.py`, `doc.py`, `docx.py`, `pdf.py`, `visual.py`, `visual_pdf.py` | 1.850 |
 | 4 | `document_markdown.py`, `documents.py` | 930 |
