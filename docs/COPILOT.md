@@ -14,9 +14,28 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 ---
 
-## 1. Copiare qui ingestion e indice
+## 0. Adesso, in ordine
 
-Fatti (1-12): l'elenco dei file (346) e la mappa del progetto (`docs/MAPPA.md`).
+Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), `models.py` (dalla descrizione:
+i nomi di molti campi sono indovinati), `notify.py`.
+
+1. **Descrizioni del gruppo 1 (1.2):** nella stessa chat scrivi
+   `Stesso schema in 6 punti per src/ingestion/aws_adapters.py`, poi lo stesso per
+   `identify.py`. Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
+   - **Mandami:** le catture, con il nome del file.
+2. **La prima volta del confronto (1.3):** `git clone` e **Add Folder to Workspace**.
+   - **Deve uscire:** la cartella `Knowledge-ingestion-index` nell'Explorer, accanto al
+     progetto.
+3. **Confronto di `models.py` (1.3)**, in una chat nuova su **Ask**; se è lunga, «continua».
+   - **Deve uscire:** le differenze (nomi dei campi, valori delle enumerazioni, testi di
+     `REASONS`), oppure `UGUALE`.
+   - **Mandami:** le catture. Claude corregge, tu `pull` e di nuovo il confronto, fino a
+     `UGUALE`.
+4. **Confronto di `notify.py` (1.3)**, dopo il gruppo 9 (usa `report_page.py`).
+
+---
+
+## 1. Copiare qui ingestion e indice
 
 Si copia in tre modi:
 
@@ -45,7 +64,8 @@ puoi lasciarle: Claude scrive `VALORE_SUL_PC` e non le ripete mai.
 | in `src/ingestion/`: `README.md`, `config.py`, `source.py`, `store.py`, `runtime.py`, `notify_sns.py` | 366 |
 | i `README.md` di `extractors/`, `knowledge/`, `prompts/`, `publish/`, `readers/`, `verify/` | 75 |
 | tutta `src/ingestion/prompts/` e tutta `prompts/` della cartella `ingestion_v2` | 300 |
-| `src/ingestion/models.py` | 1.035 |
+
+`models.py` non serve più catturarlo: è scritto dalla descrizione e si sistema col confronto.
 
 - **Mandami:** le catture, con il nome di ogni file.
 
@@ -76,7 +96,8 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 
 | Gruppo | File (in `src/ingestion/`) | Righe |
 |---|---|---|
-| 1 | `aws_adapters.py`, `identify.py`, `notify.py` | 420 |
+| ✅ | `models.py` (fatto il 1-12) | 1.035 |
+| 1 | `aws_adapters.py`, `identify.py` (`notify.py` ✅) | 310 |
 | 2 | `llm.py` | 730 |
 | 3 | `readers/`: `cross_check.py`, `doc.py`, `docx.py`, `pdf.py`, `visual.py`, `visual_pdf.py` | 1.850 |
 | 4 | `document_markdown.py`, `documents.py` | 930 |
@@ -88,6 +109,9 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 | 10 | `knowledge/report.py`, `knowledge/run.py` | 290 |
 
 - **Mandami:** le catture della risposta, scrivendo il nome del file.
+
+Per il file dopo, nella stessa chat: `Stesso schema in 6 punti per src/ingestion/NOME_FILE`.
+Se Copilot si ferma a metà: `continua: dalla riga N alla fine, stesso schema in 6 punti`.
 
 ### 1.3 Confronto (modo C)
 
@@ -131,7 +155,7 @@ Se il comportamento è uguale scrivi solo: UGUALE.
 Per i file del modo A e per `knowledge/`, dalla cartella `ingestion_v2`:
 
 ```powershell
-$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files pyproject.toml Dockerfile .dockerignore prompts src/ingestion/prompts src/ingestion/knowledge tests/knowledge/esempio src/ingestion/models.py src/ingestion/config.py src/ingestion/source.py src/ingestion/store.py src/ingestion/runtime.py src/ingestion/notify_sns.py "src/ingestion/*README.md" | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
+$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files pyproject.toml Dockerfile .dockerignore prompts src/ingestion/prompts src/ingestion/knowledge tests/knowledge/esempio src/ingestion/config.py src/ingestion/source.py src/ingestion/store.py src/ingestion/runtime.py src/ingestion/notify_sns.py "src/ingestion/*README.md" | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
 ```
 
 - **Deve uscire:** righe `MANCA` e `DIVERSO` (solo percorsi e numeri di riga, mai il testo),
