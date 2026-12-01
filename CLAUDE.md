@@ -12,8 +12,10 @@ indice (progetto knowledge-index), per pulirlo e migliorarlo come la Cycle Valid
 - Sul PC il progetto è la cartella `ingestion_v2` dentro il repository aziendale (346 file il
   1-12). Qui si copiano `src/ingestion/`, `prompts/`, `pyproject.toml`, `Dockerfile`,
   `.dockerignore`, `README.md`, con gli stessi percorsi; non `tests/` (Claude scrive test nuovi),
-  `eval/`, `metodo/`, `docs/`, il notebook, `uv.lock` (si rifà). Lotti e confronto in
-  `docs/COPILOT.md`.
+  `eval/`, `metodo/`, `docs/`, il notebook, `uv.lock` (si rifà). Come (deciso dall'utente il
+  1-12): catture per i contratti (`models.py`, prompt, file piccoli), descrizioni di Copilot per
+  il resto; Claude riscrive, poi Copilot confronta originale e copia finché dice «UGUALE»
+  (`docs/COPILOT.md`). La mappa del progetto è in `docs/MAPPA.md`.
 - `src/ingestion/knowledge/` parte dal repository personale `knowledge-index` (import
   `knowledge_index.` → `ingestion.knowledge.`); sul PC è diverso, si sistema con il confronto.
   L'utente cancella `knowledge-index` quando la copia è completa.

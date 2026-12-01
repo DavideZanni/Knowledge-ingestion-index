@@ -7,7 +7,7 @@ Cosa fare sul PC, un passo alla volta, con i comandi pronti. Dopo ogni blocco: *
 |---|---|
 | **Tu** | lanci i blocchi sul PC e mandi a Claude le catture dello schermo |
 | **Claude** | scrive il codice qui, legge le catture, dice il passo dopo |
-| **Copilot** | sempre in **Ask**: legge e descrive, **non cambia il codice** |
+| **Copilot** | sempre in **Ask**: legge, descrive e confronta, **non cambia il codice** |
 
 I blocchi si lanciano nel terminale di VS Code (PowerShell 7), nella cartella `ingestion_v2` del
 progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo codice qui.
@@ -16,63 +16,124 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 ## 1. Copiare qui ingestion e indice
 
-Elenco dei file: fatto (1-12, 346 file).
+Fatti (1-12): l'elenco dei file (346) e la mappa del progetto (`docs/MAPPA.md`).
 
-**Cosa si copia, e cosa no.**
+Si copia in tre modi:
 
-| Parte | Righe circa | Come |
+| Modo | Cosa | Perché |
 |---|---|---|
-| `src/ingestion/` (la pipeline) | 13.800 | catture, a lotti (sotto) |
-| `src/ingestion/knowledge/` (l'indice) | 2.400 | già qui dal tuo `knowledge-index`: catture solo delle righe diverse |
-| `prompts/`, `pyproject.toml`, `Dockerfile`, `.dockerignore`, `README.md` | 500 | catture, nei lotti |
-| `tests/` | molte | **no**: Claude scrive test nuovi sul codice copiato; più avanti, se serve, le catture di `tests/fakes/` |
-| `eval/`, `metodo/`, `docs/`, notebook | molte | **no**: esperimenti, decisioni e permessi AWS con valori veri; non servono alla pipeline |
-| `uv.lock` | | **no**: Claude lo rifà da `pyproject.toml` |
+| **A · Catture** | i contratti: `models.py`, i prompt, impostazioni e file piccoli (sotto) | servono parola per parola |
+| **B · Descrizione di Copilot** | tutti gli altri file di `src/ingestion/` | più veloce; Claude riscrive dal testo |
+| **C · Confronto con Copilot** | ogni file riscritto in B | Copilot trova i casi saltati; si ripete finché dice «UGUALE» |
 
-Con 70-80 righe a cattura sono circa 200 catture. Si fanno a lotti: mandi un lotto, Claude lo
-scrive e lo salva, tu passi al lotto dopo senza aspettare.
+Non si copiano `tests/` (Claude scrive test nuovi), `eval/`, `metodo/`, `docs/`, il notebook e
+`uv.lock` (si rifà).
 
-**Come fare le catture (veloce).**
+### 1.1 Catture (modo A)
+
+Le righe con valori veri (bucket, account, ARN, host, codici dei manuali, nomi di persone)
+puoi lasciarle: Claude scrive `VALORE_SUL_PC` e non le ripete mai.
 
 - `Win+Shift+S`, non il telefono; puoi incollarne tante in un messaggio.
-- VS Code a tutto schermo, `Ctrl+K Z` (modalità zen), minimappa spenta, a capo automatico spento
-  (`Alt+Z`), numeri di riga accesi.
-- `Ctrl+-` finché leggi ancora bene: 70-80 righe per cattura.
-- Il nome del file visibile nella prima cattura di ogni file; tra una cattura e l'altra ripeti
-  2-3 righe.
-- Le righe con valori veri (bucket, account, ARN, host, codici dei manuali, nomi di persone)
-  puoi lasciarle: Claude scrive `VALORE_SUL_PC` e non le ripete mai.
+- VS Code a tutto schermo, `Ctrl+K Z`, a capo automatico spento (`Alt+Z`), numeri di riga
+  accesi; `Ctrl+-` finché leggi ancora bene (70-80 righe per cattura).
+- Il nome del file visibile nella prima cattura; tra una cattura e l'altra ripeti 2-3 righe.
 
-**I lotti, in ordine.**
+| File | Righe |
+|---|---|
+| `pyproject.toml`, `Dockerfile`, `.dockerignore` (nella cartella `ingestion_v2`) | 86 |
+| in `src/ingestion/`: `README.md`, `config.py`, `source.py`, `store.py`, `runtime.py`, `notify_sns.py` | 366 |
+| i `README.md` di `extractors/`, `knowledge/`, `prompts/`, `publish/`, `readers/`, `verify/` | 75 |
+| tutta `src/ingestion/prompts/` e tutta `prompts/` della cartella `ingestion_v2` | 300 |
+| `src/ingestion/models.py` | 1.035 |
 
-| Lotto | File (tutti in `src/ingestion/`, se non detto) | Righe |
+- **Mandami:** le catture, con il nome di ogni file.
+
+### 1.2 Descrizioni (modo B)
+
+Copilot su **Ask**, una chat nuova. Incolla il prompt, cambiando `NOME_FILE` ogni volta:
+
+```text
+Rispondi solo leggendo il codice, senza modificare niente e senza leggere data/.
+Niente valori veri (bucket, account, ARN, host, codici dei manuali, numeri di serie,
+nomi di persone o dell'azienda): al loro posto scrivi <VALORE>.
+Non copiare il codice: descrivilo.
+
+Descrivi il file src/ingestion/NOME_FILE in modo che un altro programmatore lo possa
+riscrivere uguale senza vederlo:
+1. A cosa serve e quali file lo chiamano.
+2. Cosa importa dal progetto e quali librerie esterne usa.
+3. Costanti e regex: nome, significato e valore (la regex per intero se non ha valori veri).
+4. Per ogni classe: i campi, con tipo e valore di default; le classi base.
+5. Per ogni funzione e metodo, in ordine: la firma con i tipi; cosa fa passo per passo,
+   con tutti i casi (if, cicli, errori sollevati e catturati, log con il loro testo);
+   cosa restituisce.
+6. File letti e scritti, chiamate a S3 o al modello: nomi delle chiavi e dei campi JSON.
+Non saltare niente. Se il file è lungo, fermati a metà e scrivi «continua».
+```
+
+Ordine (a ogni gruppo Claude scrive i file e li salva qui):
+
+| Gruppo | File (in `src/ingestion/`) | Righe |
 |---|---|---|
-| 1 · Base | `pyproject.toml` e `Dockerfile` e `.dockerignore` (nella cartella `ingestion_v2`), `README.md`, `config.py`, `source.py`, `store.py`, `runtime.py`, `identify.py` | 540 |
-| 2 · Modelli | `models.py` | 1.035 |
-| 3 · AWS, modello, prompt | `aws_adapters.py`, `llm.py`, `notify.py`, `notify_sns.py`, tutta `prompts/` (dentro `src/ingestion/`) e tutta `prompts/` della cartella `ingestion_v2` (dr, rdr, repair) | 1.360 |
-| 4 · Lettori | tutta `readers/` | 1.870 |
-| 5 · Documenti | `documents.py`, `document_markdown.py` | 930 |
-| 6 · Estrattori (1) | `extractors/README.md`, `adapters.py`, `manual.py`, `tm.py`, `sp.py`, `dr.py` | 1.520 |
-| 7 · Estrattori (2) | `extractors/rdr.py`, `repair.py`, `repair_completeness.py`, `repair_reader.py`, `repair_verify.py` | 1.790 |
-| 8 · Verifica | tutta `verify/` | 820 |
-| 9 · Pubblicazione | tutta `publish/` | 2.270 |
-| 10 · Giro completo | `pipeline.py`, `batch.py`, `cli.py`, `report.py`, `report_page.py` | 2.020 |
-| 11 · Indice | dopo il confronto: solo le righe `DIVERSO` di `knowledge/`, più `knowledge/README.md`, `report.py`, `run.py` | |
-| 12 · README | `README.md` della cartella `ingestion_v2` | 116 |
+| 1 | `aws_adapters.py`, `identify.py`, `notify.py` | 420 |
+| 2 | `llm.py` | 730 |
+| 3 | `readers/`: `cross_check.py`, `doc.py`, `docx.py`, `pdf.py`, `visual.py`, `visual_pdf.py` | 1.850 |
+| 4 | `document_markdown.py`, `documents.py` | 930 |
+| 5 | `extractors/`: `adapters.py`, `manual.py`, `tm.py`, `sp.py`, `dr.py` | 1.510 |
+| 6 | `extractors/`: `rdr.py`, `repair.py`, `repair_completeness.py`, `repair_reader.py`, `repair_verify.py` | 1.790 |
+| 7 | `verify/`: `cross_read.py`, `evidence.py` | 820 |
+| 8 | `pipeline.py`, `report.py`, `batch.py`, `cli.py` | 1.560 |
+| 9 | `publish/` (6 file) e `report_page.py` | 2.710 |
+| 10 | `knowledge/report.py`, `knowledge/run.py` | 290 |
 
-- **Mandami:** le catture di un lotto, scrivendo «lotto N» e il nome di ogni file.
+- **Mandami:** le catture della risposta, scrivendo il nome del file.
 
-**Confronto riga per riga** (dopo il lotto 10, e alla fine). Scarica questo repository in una
-cartella fuori dal progetto: la prima volta
-`git clone https://github.com/DavideZanni/Knowledge-ingestion-index C:\copie\Knowledge-ingestion-index`
-(git ti chiede di entrare con il tuo GitHub), le volte dopo
-`git -C C:\copie\Knowledge-ingestion-index pull`. Poi, dalla cartella `ingestion_v2`:
+### 1.3 Confronto (modo C)
+
+**La prima volta:** scarica questo repository fuori dal progetto e aggiungilo a VS Code.
 
 ```powershell
-$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files src prompts tests/knowledge/esempio pyproject.toml Dockerfile .dockerignore README.md | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
+git clone https://github.com/DavideZanni/Knowledge-ingestion-index C:\copie\Knowledge-ingestion-index
+```
+
+(git ti chiede di entrare con il tuo GitHub). Poi in VS Code: **File → Add Folder to
+Workspace…** → `C:\copie\Knowledge-ingestion-index`.
+
+**Ogni volta che Claude dice «gruppo N salvato»:**
+
+```powershell
+git -C C:\copie\Knowledge-ingestion-index pull
+```
+
+Poi Copilot su **Ask**, una chat nuova, per ogni file del gruppo:
+
+```text
+Rispondi solo leggendo il codice, senza modificare niente e senza leggere data/.
+Niente valori veri: al loro posto scrivi <VALORE>.
+
+ORIGINALE: ingestion_v2/src/ingestion/NOME_FILE
+COPIA: Knowledge-ingestion-index/src/ingestion/NOME_FILE (riscritta da un'altra persona
+leggendo solo una descrizione).
+Elenca solo le differenze di comportamento: casi mancanti, if diversi, errori, valori di
+default, nomi di campi JSON e di chiavi, testi dei log e dei messaggi, ordine dei passi.
+Per ogni differenza: la funzione, cosa fa l'ORIGINALE, cosa fa la COPIA.
+Non elencare differenze di stile, commenti, nomi di variabili interne o import.
+Se il comportamento è uguale scrivi solo: UGUALE.
+```
+
+- **Deve uscire:** l'elenco delle differenze, oppure `UGUALE`.
+- **Mandami:** le catture della risposta. Claude corregge, tu rifai `pull` e il confronto,
+  finché esce `UGUALE`.
+
+### 1.4 Confronto riga per riga (catture e indice)
+
+Per i file del modo A e per `knowledge/`, dalla cartella `ingestion_v2`:
+
+```powershell
+$copia = "C:\copie\Knowledge-ingestion-index"; git ls-files pyproject.toml Dockerfile .dockerignore prompts src/ingestion/prompts src/ingestion/knowledge tests/knowledge/esempio src/ingestion/models.py src/ingestion/config.py src/ingestion/source.py src/ingestion/store.py src/ingestion/runtime.py src/ingestion/notify_sns.py "src/ingestion/*README.md" | ForEach-Object { $p = Join-Path $copia $_; if (-not (Test-Path -LiteralPath $p)) { "MANCA  $_"; return }; $x = @(Get-Content -LiteralPath $_); $y = @(Get-Content -LiteralPath $p); $d = @(0..([Math]::Max($x.Count, $y.Count) - 1) | Where-Object { $x[$_] -cne $y[$_] } | ForEach-Object { $_ + 1 }); if ($d.Count) { "DIVERSO $_ : $($d.Count) righe, prime: " + ($d[0..9] -join ',') } }; "confronto finito"
 ```
 
 - **Deve uscire:** righe `MANCA` e `DIVERSO` (solo percorsi e numeri di riga, mai il testo),
-  poi `confronto finito`. Alla fine: solo `confronto finito`, oppure `DIVERSO` solo dove c'è
-  `VALORE_SUL_PC`.
+  poi `confronto finito`. Alla fine `DIVERSO` solo dove c'è `VALORE_SUL_PC`.
 - **Mandami:** la foto delle righe `MANCA` e `DIVERSO`. Claude dice quali righe fotografare.
