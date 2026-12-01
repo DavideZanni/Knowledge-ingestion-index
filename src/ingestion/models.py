@@ -1,10 +1,5 @@
-"""Contratti e tipi condivisi della pipeline di ingestion.
-
-Enumerazioni, modelli Pydantic immutabili, validazioni e il catalogo dei motivi (`REASONS`)
-con livello, stato, messaggio e azione.
-"""
-
-from __future__ import annotations
+"""Contratti condivisi v0 di ingestion_v2 (spec I01 §2). Provvisori (P-2): cambiarli richiede una
+decisione registrata e un'analisi d'impatto."""
 
 import hashlib
 import json
