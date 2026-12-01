@@ -41,7 +41,7 @@ Si copia in tre modi:
 
 | Modo | Cosa | Perché |
 |---|---|---|
-| **A · Catture** | i contratti: `models.py`, i prompt, impostazioni e file piccoli (sotto) | servono parola per parola |
+| **A · Catture** | i prompt, le impostazioni e i file piccoli (sotto) | servono parola per parola |
 | **B · Descrizione di Copilot** | tutti gli altri file di `src/ingestion/` | più veloce; Claude riscrive dal testo |
 | **C · Confronto con Copilot** | ogni file riscritto in B | Copilot trova i casi saltati; si ripete finché dice «UGUALE» |
 
