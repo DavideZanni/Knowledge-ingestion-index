@@ -17,11 +17,11 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 ## 0. Adesso, in ordine
 
 Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), `models.py` (dalla descrizione:
-i nomi di molti campi sono indovinati), `notify.py`.
+i nomi di molti campi sono indovinati), `notify.py`, `aws_adapters.py`.
 
-1. **Descrizioni del gruppo 1 (1.2):** nella stessa chat scrivi
-   `Stesso schema in 6 punti per src/ingestion/aws_adapters.py`, poi lo stesso per
-   `identify.py`. Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
+1. **Descrizioni (1.2):** nella stessa chat scrivi
+   `Stesso schema in 6 punti per src/ingestion/identify.py`, poi `source.py` e `store.py`
+   (servono ad `aws_adapters.py`). Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
    - **Mandami:** le catture, con il nome del file.
 2. **La prima volta del confronto (1.3):** `git clone` e **Add Folder to Workspace**.
    - **Deve uscire:** la cartella `Knowledge-ingestion-index` nell'Explorer, accanto al
@@ -97,7 +97,7 @@ Ordine (a ogni gruppo Claude scrive i file e li salva qui):
 | Gruppo | File (in `src/ingestion/`) | Righe |
 |---|---|---|
 | ✅ | `models.py` (fatto il 1-12) | 1.035 |
-| 1 | `aws_adapters.py`, `identify.py` (`notify.py` ✅) | 310 |
+| 1 | `identify.py`, `source.py`, `store.py` (`notify.py`, `aws_adapters.py` ✅) | 330 |
 | 2 | `llm.py` | 730 |
 | 3 | `readers/`: `cross_check.py`, `doc.py`, `docx.py`, `pdf.py`, `visual.py`, `visual_pdf.py` | 1.850 |
 | 4 | `document_markdown.py`, `documents.py` | 930 |
