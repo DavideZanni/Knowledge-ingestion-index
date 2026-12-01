@@ -1,0 +1,18 @@
+# Istruzioni per Claude
+
+Questo repository è **privato**. Qui arriva, copiato dal PC aziendale, il codice di ingestion e
+indice (progetto knowledge-index), per pulirlo e migliorarlo come la Cycle Validation v2 (repository
+`cycle-validation-v2`: le regole e i fatti del PC sono nel suo `CLAUDE.md` e in `docs/MEMORIA.md`).
+
+- Claude non ha accesso al PC aziendale: l'utente lancia i blocchi di `docs/COPILOT.md` e manda le
+  catture dello schermo. Copilot sta su **Ask** e non modifica il codice; non legge `data/`.
+- La copia è fedele riga per riga. I valori veri (bucket, account, host, chiavi, codici di manuali,
+  numeri di serie, nomi di persone e dell'azienda) non si scrivono mai: al loro posto
+  `VALORE_SUL_PC`. Anche se il repository è privato.
+- La parte dell'indice parte dal repository personale `knowledge-index` (l'utente lo cancella
+  quando la copia è completa); l'ingestion arriva dalle catture e dalla mappa di Copilot.
+- Mai chiedere né guardare documenti, output dell'ingestion, `report.md`, transcript. Nelle
+  catture possono comparire valori veri: non si ripetono.
+- Si scrive in italiano, in modo molto semplice. Le cose da fare per l'utente si scrivono in
+  ordine, con il paragrafo di `docs/COPILOT.md`, *Deve uscire* e *Mandami*.
+- Si lavora su `main`.
