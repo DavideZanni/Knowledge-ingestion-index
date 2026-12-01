@@ -18,7 +18,7 @@ progetto sul PC (0 $). Serve il permesso del responsabile per copiare questo cod
 
 Fatti (1-12): elenco dei file (346), mappa (`docs/MAPPA.md`), clone in
 `C:\copie\Knowledge-ingestion-index`; dalle descrizioni `models.py` (i nomi di molti campi sono
-indovinati), `notify.py`, `aws_adapters.py`, `identify.py`.
+indovinati), `notify.py`, `aws_adapters.py`, `identify.py`, `llm.py` (prima metà).
 
 1. **Aggiungere la copia a VS Code** (una volta sola). Nel terminale:
 
@@ -45,9 +45,10 @@ indovinati), `notify.py`, `aws_adapters.py`, `identify.py`.
      e in fondo `CONFRONTO: uguali N, diversi N, mancanti N`.
    - **Mandami:** le catture di `confronto.txt` (blocchi `DIVERSO` e riga finale; la lista
      `MANCANO` basta una volta).
-3. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**, scrivi
-   `Stesso schema in 6 punti per src/ingestion/source.py`, poi `store.py`, poi `config.py`.
-   Sempre un file per nome: «procedi» fa scegliere a Copilot e salta file.
+3. **Descrizioni (1.2):** nella chat delle descrizioni, su **Ask**, prima
+   `continua: descrivi la seconda metà di src/ingestion/llm.py, dalla riga 366 alla fine, stesso schema in 6 punti`,
+   poi `Stesso schema in 6 punti per src/ingestion/source.py`, poi `store.py`, poi `config.py`.
+   Sempre un file per nome: «procedi» fa scegliere a Copilot e può saltare file.
    - **Mandami:** le catture, con il nome del file.
 4. **Quando un file resta `DIVERSO` e non basta** (Claude lo dice): confronto con Copilot (1.3)
    solo per quel file.
